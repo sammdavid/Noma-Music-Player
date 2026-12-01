@@ -1,0 +1,33 @@
+# Gradle & Kotlin build outputs
+.gradle/
+.kotlin/
+/build/
+**/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.log
+*.hprof
+
+# Local & IDE files
+*.iml
+/local.properties
+local.properties
+/.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Signing keys & secrets
+*.jks
+*.keystore
+*.p12
+*.env
+
+# Internal dev notes & design mockups
+AGENTS.md
+ANTI-SLOP.md
+DESIGN.md
+stitch_assets/

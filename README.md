@@ -1,0 +1,103 @@
+<div align="center">
+
+# N O M A
+
+**A minimal, local-first hi-fi music player for Android.**
+
+Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigation3.
+
+![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-182A21?style=flat-square&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-182A21?style=flat-square&logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2026.03.01-182A21?style=flat-square&logo=jetpackcompose&logoColor=white)
+![Media3](https://img.shields.io/badge/Media3%20ExoPlayer-1.4.1-182A21?style=flat-square)
+![License](https://img.shields.io/badge/License-GPL--3.0-182A21?style=flat-square)
+
+</div>
+
+---
+
+<p align="center">
+  <img src="screenshots/1.png" width="100%" alt="NOMA Home and Library in AMOLED and Light themes" />
+</p>
+
+<p align="center">
+  <img src="screenshots/2.png" width="100%" alt="NOMA Now Playing in Normal mode, Immersive mode, and Synced Lyrics" />
+</p>
+
+---
+
+## Features
+
+### Local Hi-Fi Playback & Player Experience
+- **Background Playback & MediaSession:** Powered by AndroidX Media3 (`ExoPlayer` + `MediaSessionService`) with lock screen controls, headset/Bluetooth transport support, and audio output device switching.
+- **Dual-Mode Now Playing:** Seamlessly morphs between **Normal** and full-bleed **Immersive** mode with an ambient blurred artwork backdrop, live 52-bar waveform scrubber, and plain audio spec readout (codec, bit depth, sample rate).
+- **Synchronized Lyrics:** Automatic `.lrc` / synced & plain lyrics overlay via embedded tags and LRCLIB, with tap-to-seek lyrics lines.
+- **Floating Morphing Dock:** Glassmorphic navigation bar and mini-player that smoothly merges on scroll, plus swipe-to-dismiss & pause on collection pages.
+
+### Library, Playlists & Metadata
+- **Smart Library & Filter Sheet:** Browse by **Playlists**, **Albums**, **Artists**, **Genres**, and **Tracks** with a unified bottom-sheet filter for media type and audio codec (`FLAC`, `WAV`, `MP3`, `AAC`, `OGG`, `OPUS`).
+- **Favorites & `.m3u8` Playlists:** Built-in **Favorites** playlist synced with hearted tracks, custom user playlists with cover art cropping, instant **Shuffle**, and `.m3u8` import/export.
+- **Queue Maker:** Dedicated queue builder and live queue editor (`Play next`, `Add to queue`, reorder, remove).
+- **On-Device Metadata Editor:** Edit track title, artist, album, genre, year, track number, and embedded cover art directly on local audio files via TagLib.
+- **Folder Filtering:** Choose which local storage folders NOMA scans into your library.
+
+### Optional Online Discovery & Rich Artist Profiles *(No API Keys or Login)*
+- **Online Discovery & 30s Previews:** Dedicated **Search** tab powered by Deezer's public API with recent search history, trending chart tracks, `All | Tracks | Albums | Artists` tabs, pagination, and inline 30-second previews that pause local playback without touching your main queue.
+- **Unified Artist & Album Pages:** View local or online Deezer artists with a compact 2×2 **Discography** grid (`View All`), online **Top 5 Tracks** previews, track-disambiguated artist portraits, and verified **Artist About** bios via MusicBrainz, Wikidata, and Wikipedia.
+- **Playlist Recommendations:** Discover similar tracks directly inside playlists powered by ListenBrainz + Deezer previews.
+
+### Personalization
+- **Three Built-In Themes:** **Light** (warm paper), **Dark**, and true **AMOLED** black—switchable live from Profile settings.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Language | Kotlin `2.3.20` (JVM 17) |
+| UI | Jetpack Compose (BOM `2026.03.01`) + Material 3 |
+| Navigation | AndroidX Navigation3 (`1.0.1`) |
+| Audio Engine | AndroidX Media3 (`1.4.1`) — ExoPlayer + MediaSessionService |
+| Image Loading | Coil Compose (`2.7.0`) |
+| Tag Editing | TagLib Android (`1.0.5`) |
+| SDK | `compileSdk` / `targetSdk` **36** (Android 16) · `minSdk` **24** (Android 7.0) |
+
+---
+
+## Building From Source
+
+### Prerequisites
+- JDK 17
+- Android SDK Platform 36 (`compileSdk = 36`)
+- Android Studio (latest stable) or Gradle CLI
+
+### Build Commands
+
+```bash
+# Run unit tests
+./gradlew testDebugUnitTest
+
+# Build debug APK
+./gradlew assembleDebug
+
+# Build minified release APK
+./gradlew assembleRelease
+```
+
+The built APKs are output to:
+- `app/build/outputs/apk/debug/app-debug.apk`
+- `app/build/outputs/apk/release/app-release.apk`
+
+### Install via ADB
+
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+---
+
+## Third-Party Notices & License
+
+NOMA is open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full dependency and API attributions.
