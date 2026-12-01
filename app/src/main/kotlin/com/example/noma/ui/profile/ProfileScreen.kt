@@ -1,5 +1,8 @@
 package com.example.noma.ui.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -38,13 +41,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -71,10 +80,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.noma.NomaScreen
+import com.example.noma.companion.CompanionBridge
+import com.example.noma.companion.CompanionServerState
 import com.example.noma.data.DetectedAudioFolder
 import com.example.noma.data.MetadataTagRepository
 import com.example.noma.data.MusicFolderFilter
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.service.CompanionServerService
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -83,6 +95,7 @@ import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
 import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.PlusJakartaSansFamily
 import kotlinx.coroutines.launch
 
 private val HorizontalMargin = 20.dp
@@ -552,6 +565,29 @@ fun ProfileScreen(
                 }
             }
 
+            // ── PC Connect (Local LAN / USB Companion Server) ───────────────
+            val companionState by CompanionBridge.state.collectAsStateWithLifecycle()
+            PcConnectSectionCard(
+                state = companionState,
+                onToggle = { enable ->
+                    if (enable) {
+                        CompanionServerService.start(context)
+                    } else {
+                        CompanionServerService.stop(context)
+                    }
+                },
+                onRotatePin = { CompanionServerService.rotatePin(context) },
+                onRevokeAll = {
+                    CompanionServerService.revokeClients(context)
+                    Toast.makeText(context, "Disconnected all PCs & generated new PIN", Toast.LENGTH_SHORT).show()
+                },
+                onCopyAddress = { addr ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("NOMA PC Connect URL", addr))
+                    Toast.makeText(context, "Copied $addr", Toast.LENGTH_SHORT).show()
+                }
+            )
+
             // ── Tools / Utilities ────────────────────────────────────────────
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -909,6 +945,283 @@ private fun ThemeModeOptionCard(
                     tint = NomaOnPrimary,
                     modifier = Modifier.size(14.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PcConnectSectionCard(
+    state: CompanionServerState,
+    onToggle: (Boolean) -> Unit,
+    onRotatePin: () -> Unit,
+    onRevokeAll: () -> Unit,
+    onCopyAddress: (String) -> Unit
+) {
+    val activeAddress = state.serverUrl ?: "http://127.0.0.1:${state.port}"
+    val formattedPin = if (state.pairingPin.length == 6) {
+        "${state.pairingPin.take(3)} ${state.pairingPin.drop(3)}"
+    } else {
+        state.pairingPin.ifEmpty { "--- ---" }
+    }
+    val statusText = when {
+        state.isStarting -> "Starting companion server..."
+        state.isRunning && state.connectedClients.isNotEmpty() -> {
+            val count = state.connectedClients.size
+            val suffix = if (count == 1) "PC connected" else "PCs connected"
+            "$count $suffix · Port ${state.port}"
+        }
+        state.isRunning -> "Ready on LAN & USB · Port ${state.port}"
+        else -> "Stream & sync library with Noma Desktop"
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "PC Connect",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = NomaOnSurface
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(NomaCardSurface)
+                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header + Toggle Switch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (state.isRunning) NomaOnSurface else NomaSurfaceContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Computer,
+                        contentDescription = null,
+                        tint = if (state.isRunning) NomaOnPrimary else NomaOnSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (state.isRunning) "Companion Server On" else "Companion Server",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NomaOnSurface
+                    )
+                    Text(
+                        text = statusText,
+                        fontSize = 12.sp,
+                        color = NomaOnSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Switch(
+                    checked = state.isRunning || state.isStarting,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = NomaOnPrimary,
+                        checkedTrackColor = NomaOnSurface,
+                        uncheckedThumbColor = NomaOnSurfaceVariant,
+                        uncheckedTrackColor = NomaSurfaceContainer,
+                        uncheckedBorderColor = NomaOutlineVariant.copy(alpha = 0.5f)
+                    )
+                )
+            }
+
+            if (state.errorMessage != null) {
+                Text(
+                    text = state.errorMessage,
+                    fontSize = 12.sp,
+                    color = Color(0xFFE53935)
+                )
+            }
+
+            if (state.isRunning) {
+                // Address Box (tap to copy)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NomaSurfaceContainer)
+                        .border(1.dp, NomaOutlineVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .clickable { onCopyAddress(activeAddress) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (state.localIpAddress != null) "LAN ADDRESS" else "USB LOCALHOST",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = activeAddress,
+                            fontSize = 14.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NomaOnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy address",
+                        tint = NomaOnSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Pairing PIN Box + Rotate button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NomaSurfaceContainer)
+                        .border(1.dp, NomaOutlineVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "PAIRING PIN",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formattedPin,
+                            fontSize = 22.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                            color = NomaOnSurface
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(NomaCardSurface)
+                            .border(1.dp, NomaOutlineVariant.copy(alpha = 0.4f), CircleShape)
+                            .clickable(onClick = onRotatePin)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Generate new PIN",
+                            tint = NomaOnSurface,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "New PIN",
+                            fontSize = 12.sp,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NomaOnSurface
+                        )
+                    }
+                }
+
+                // USB ADB hint + Upload counter
+                val usbHint = buildString {
+                    append("USB: adb forward tcp:${state.port} tcp:${state.port}")
+                    if (state.tracksUploaded > 0) {
+                        append("  ·  ${state.tracksUploaded} uploaded")
+                    }
+                }
+                Text(
+                    text = usbHint,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = NomaOnSurfaceVariant
+                )
+
+                // Connected PCs list
+                if (state.connectedClients.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "PAIRED DEVICES (${state.connectedClients.size})",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = NomaOnSurfaceVariant
+                            )
+                            Text(
+                                text = "Disconnect all",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE53935),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onRevokeAll)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        state.connectedClients.forEach { client ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NomaSurfaceContainer)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = client.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NomaOnSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = client.remoteAddress,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = NomaOnSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -6,15 +6,24 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
-    <!-- Background playback -->
+    <!-- Background playback & PC Companion local server -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Media notification (required on API 33+) -->
+    <!-- Media & companion service notification (required on API 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Optional online discovery (ListenBrainz + Deezer metadata/previews + lyrics) -->
+    <!-- Optional online discovery & local LAN companion server -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -47,6 +56,12 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- CompanionServerService: local LAN/USB HTTP server + NSD broadcast for Noma Desktop -->
+        <service
+            android:name=".service.CompanionServerService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
     </application>
 

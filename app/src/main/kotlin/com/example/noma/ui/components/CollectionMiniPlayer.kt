@@ -63,6 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.noma.companion.CompanionBridge
+import com.example.noma.companion.CompanionServerState
 import com.example.noma.data.Song
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
@@ -85,7 +88,8 @@ private data class OutputDeviceStatus(
     val title: String,
     val icon: ImageVector,
     val isAvailable: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val subtitleOverride: String? = null
 )
 
 private val MiniPlayerCornerShape = CircleShape
@@ -315,7 +319,10 @@ fun AudioOutputBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val deviceStatuses = remember(audioOutput) { queryOutputDevices(context) }
+    val companionState by CompanionBridge.state.collectAsStateWithLifecycle()
+    val deviceStatuses = remember(audioOutput, companionState) {
+        queryOutputDevices(context, companionState)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -349,7 +356,7 @@ fun AudioOutputBottomSheet(
                             color = if (device.isActive) NomaOnSurface else NomaOutlineVariant.copy(alpha = 0.35f),
                             shape = RoundedCornerShape(16.dp)
                         )
-                        .clickable(enabled = device.isAvailable) {
+                        .clickable(enabled = device.isAvailable && device.kind != OutputDeviceKind.PC) {
                             onDismiss()
                             openAudioOutputSwitcher(context)
                         }
@@ -379,7 +386,7 @@ fun AudioOutputBottomSheet(
                             color = if (device.isAvailable) NomaOnSurface else NomaOnSurfaceVariant
                         )
                         Text(
-                            text = if (device.isAvailable) "Available" else "Not connected",
+                            text = device.subtitleOverride ?: if (device.isAvailable) "Available" else "Not connected",
                             fontSize = 12.sp,
                             color = NomaOnSurfaceVariant
                         )
@@ -406,7 +413,10 @@ fun AudioOutputBottomSheet(
     }
 }
 
-private fun queryOutputDevices(context: Context): List<OutputDeviceStatus> {
+private fun queryOutputDevices(
+    context: Context,
+    companionState: CompanionServerState = CompanionBridge.state.value
+): List<OutputDeviceStatus> {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
 
@@ -455,8 +465,19 @@ private fun queryOutputDevices(context: Context): List<OutputDeviceStatus> {
             kind = OutputDeviceKind.PC,
             title = "PC",
             icon = Icons.Default.Computer,
-            isAvailable = false,
-            isActive = false
+            isAvailable = companionState.isRunning,
+            isActive = companionState.isRunning && companionState.connectedClients.isNotEmpty(),
+            subtitleOverride = when {
+                companionState.isRunning && companionState.connectedClients.isNotEmpty() -> {
+                    val pc = companionState.connectedClients.first().name
+                    "Connected · $pc"
+                }
+                companionState.isRunning -> {
+                    val addr = companionState.serverUrl ?: "Port ${companionState.port}"
+                    "Ready · $addr · PIN ${companionState.pairingPin}"
+                }
+                else -> "Enable in Profile → PC Connect"
+            }
         )
     )
 }

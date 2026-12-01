@@ -25,6 +25,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.noma.companion.CompanionBridge
 import com.example.noma.data.DetectedAudioFolder
 import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.data.LyricsRepository
@@ -376,6 +377,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         refreshAudioOutput()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
         connectToService()
+        CompanionBridge.onLibraryMutated = { loadSongs() }
+        viewModelScope.launch {
+            combine(_songs, _userPlaylists, _favoriteSongIds, _musicFolders) { songs, playlists, favs, folders ->
+                CompanionBridge.updateLibrary(songs, playlists, favs, folders.size)
+            }.collect {}
+        }
     }
 
     // ── Connection ─────────────────────────────────────────────────────────────
@@ -1524,6 +1531,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ── Cleanup ────────────────────────────────────────────────────────────────
     override fun onCleared() {
+        CompanionBridge.onLibraryMutated = null
         stopPreview()
         previewPlayer?.release()
         previewPlayer = null

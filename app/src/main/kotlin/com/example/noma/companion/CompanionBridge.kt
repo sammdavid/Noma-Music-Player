@@ -1,0 +1,179 @@
+package com.example.noma.companion
+
+import com.example.noma.data.Song
+import com.example.noma.player.UserPlaylist
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
+
+data class CompanionClient(
+    val id: String,
+    val name: String,
+    val remoteAddress: String,
+    val pairedAtMs: Long,
+    val lastSeenMs: Long
+)
+
+data class CompanionServerState(
+    val isRunning: Boolean = false,
+    val isStarting: Boolean = false,
+    val port: Int = DEFAULT_PORT,
+    val localIpAddress: String? = null,
+    val pairingPin: String = "",
+    val connectedClients: List<CompanionClient> = emptyList(),
+    val tracksUploaded: Int = 0,
+    val errorMessage: String? = null
+) {
+    val serverUrl: String?
+        get() = localIpAddress?.let { "http://$it:$port" }
+
+    companion object {
+        const val DEFAULT_PORT = 8765
+        const val PROTOCOL_VERSION = 1
+    }
+}
+
+data class CompanionSongEntry(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val codec: String?,
+    val bitrateKbps: Int?,
+    val genre: String?,
+    val displayName: String?,
+    val year: Int?,
+    val sizeBytes: Long?,
+    val trackNumber: Int?,
+    val albumArtist: String?,
+    val hasArt: Boolean
+)
+
+data class CompanionPlaylistEntry(
+    val id: String,
+    val name: String,
+    val songIds: List<Long>,
+    val hasCustomCover: Boolean
+)
+
+data class CompanionLibrarySnapshot(
+    val songs: List<CompanionSongEntry> = emptyList(),
+    val playlists: List<CompanionPlaylistEntry> = emptyList(),
+    val favoriteSongIds: List<Long> = emptyList(),
+    val folderFilterCount: Int = 0
+)
+
+data class OpenedAudioStream(
+    val inputStream: InputStream,
+    val totalLength: Long,
+    val mimeType: String,
+    val fileName: String
+)
+
+data class OpenedArtData(
+    val bytes: ByteArray,
+    val mimeType: String
+)
+
+data class UploadResult(
+    val success: Boolean,
+    val savedPath: String? = null,
+    val error: String? = null
+)
+
+/**
+ * Platform-independent data provider interface so [CompanionHttpServer] can be tested
+ * directly on JVM without Android runtime dependencies.
+ */
+interface CompanionDataSource {
+    val deviceName: String
+    val nomaVersion: String
+
+    fun getLibrarySnapshot(): CompanionLibrarySnapshot
+    fun openAudioStream(songId: Long): OpenedAudioStream?
+    fun loadSongArt(songId: Long): OpenedArtData?
+    fun loadPlaylistArt(playlistId: String): OpenedArtData?
+    fun saveUploadedTrack(
+        fileName: String,
+        relativeSubDir: String,
+        mimeType: String,
+        contentLength: Long,
+        bodyStream: InputStream
+    ): UploadResult
+}
+
+/**
+ * App-wide singleton bridge connecting [com.example.noma.player.PlayerViewModel],
+ * [com.example.noma.service.CompanionServerService], and Compose UI surfaces.
+ */
+object CompanionBridge {
+    private val _state = MutableStateFlow(CompanionServerState())
+    val state: StateFlow<CompanionServerState> = _state.asStateFlow()
+
+    private val rawSongsRef = AtomicReference<List<Song>>(emptyList())
+    private val rawPlaylistsRef = AtomicReference<List<UserPlaylist>>(emptyList())
+    private val snapshotRef = AtomicReference(CompanionLibrarySnapshot())
+
+    @Volatile
+    var onLibraryMutated: (() -> Unit)? = null
+
+    fun updateLibrary(
+        songs: List<Song>,
+        playlists: List<UserPlaylist>,
+        favoriteSongIds: List<Long>,
+        folderFilterCount: Int
+    ) {
+        rawSongsRef.set(songs)
+        rawPlaylistsRef.set(playlists)
+        snapshotRef.set(
+            CompanionLibrarySnapshot(
+                songs = songs.map { s ->
+                    CompanionSongEntry(
+                        id = s.id,
+                        title = s.title,
+                        artist = s.artist,
+                        album = s.album,
+                        durationMs = s.duration,
+                        codec = s.codec,
+                        bitrateKbps = s.bitrate,
+                        genre = s.genre,
+                        displayName = s.displayName,
+                        year = s.year,
+                        sizeBytes = s.sizeBytes,
+                        trackNumber = s.trackNumber,
+                        albumArtist = s.albumArtist,
+                        hasArt = s.albumArtUri != null
+                    )
+                },
+                playlists = playlists.map { pl ->
+                    CompanionPlaylistEntry(
+                        id = pl.id,
+                        name = pl.name,
+                        songIds = pl.songIds,
+                        hasCustomCover = !pl.coverUri.isNullOrBlank()
+                    )
+                },
+                favoriteSongIds = favoriteSongIds,
+                folderFilterCount = folderFilterCount
+            )
+        )
+    }
+
+    fun currentLibrarySnapshot(): CompanionLibrarySnapshot = snapshotRef.get()
+
+    fun findRawSong(songId: Long): Song? = rawSongsRef.get().firstOrNull { it.id == songId }
+
+    fun findRawPlaylist(playlistId: String): UserPlaylist? = rawPlaylistsRef.get().firstOrNull { it.id == playlistId }
+
+    fun updateState(transform: (CompanionServerState) -> CompanionServerState) {
+        _state.value = transform(_state.value)
+    }
+
+    fun notifyLibraryUploaded() {
+        updateState { it.copy(tracksUploaded = it.tracksUploaded + 1) }
+        onLibraryMutated?.invoke()
+    }
+}
