@@ -12,11 +12,18 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.noma.data.AppUpdateChecker
+import com.example.noma.data.UpdateCheckResult
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.ui.components.AppUpdateDialog
 import com.example.noma.ui.theme.NomaTheme
 
 class MainActivity : ComponentActivity() {
@@ -48,12 +55,39 @@ class MainActivity : ComponentActivity() {
         requestMissingPermissions()
         setContent {
             val themeMode by playerViewModel.themeMode.collectAsStateWithLifecycle()
+            var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
+
+            LaunchedEffect(Unit) {
+                val result = AppUpdateChecker.checkForUpdate(this@MainActivity, respectCooldown = true)
+                if (result is UpdateCheckResult.UpdateAvailable &&
+                    !AppUpdateChecker.isVersionSkipped(this@MainActivity, result.release.tagName)
+                ) {
+                    availableUpdate = result
+                }
+            }
+
             NomaTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     MainNavigation(playerViewModel = playerViewModel)
+
+                    availableUpdate?.let { update ->
+                        AppUpdateDialog(
+                            currentVersion = update.currentVersion,
+                            release = update.release,
+                            onDownload = {
+                                AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
+                                availableUpdate = null
+                            },
+                            onSkipVersion = {
+                                AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
+                                availableUpdate = null
+                            },
+                            onDismiss = { availableUpdate = null }
+                        )
+                    }
                 }
             }
         }

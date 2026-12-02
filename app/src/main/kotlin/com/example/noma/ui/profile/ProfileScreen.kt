@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -82,11 +83,14 @@ import coil.compose.AsyncImage
 import com.example.noma.NomaScreen
 import com.example.noma.companion.CompanionBridge
 import com.example.noma.companion.CompanionServerState
+import com.example.noma.data.AppUpdateChecker
 import com.example.noma.data.DetectedAudioFolder
 import com.example.noma.data.MetadataTagRepository
 import com.example.noma.data.MusicFolderFilter
+import com.example.noma.data.UpdateCheckResult
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.service.CompanionServerService
+import com.example.noma.ui.components.AppUpdateDialog
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -660,6 +664,105 @@ fun ProfileScreen(
                         contentDescription = "Open Metadata Utility",
                         tint = NomaOnSurfaceVariant,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                val installedVersion = remember { AppUpdateChecker.getInstalledVersionName(context) }
+                val updateScope = rememberCoroutineScope()
+                var isCheckingUpdate by remember { mutableStateOf(false) }
+                var pendingUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(NomaCardSurface)
+                        .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .clickable(enabled = !isCheckingUpdate) {
+                            updateScope.launch {
+                                isCheckingUpdate = true
+                                when (val res = AppUpdateChecker.checkForUpdate(context, respectCooldown = false)) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        pendingUpdate = res
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        Toast.makeText(
+                                            context,
+                                            "You're on the latest version (v${res.currentVersion})",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    is UpdateCheckResult.Error -> {
+                                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                isCheckingUpdate = false
+                            }
+                        }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(NomaSurfaceContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = NomaOnSurface
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = "Check for Updates",
+                                tint = NomaOnSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "App Updates",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NomaOnSurface
+                        )
+                        Text(
+                            text = if (isCheckingUpdate) "Checking GitHub releases..." else "Installed v$installedVersion · Tap to check GitHub",
+                            fontSize = 12.sp,
+                            color = NomaOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Check for Updates",
+                        tint = NomaOnSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                pendingUpdate?.let { update ->
+                    AppUpdateDialog(
+                        currentVersion = update.currentVersion,
+                        release = update.release,
+                        onDownload = {
+                            AppUpdateChecker.openDownloadOrRelease(context, update.release)
+                            pendingUpdate = null
+                        },
+                        onSkipVersion = {
+                            AppUpdateChecker.skipVersion(context, update.release.tagName)
+                            pendingUpdate = null
+                        },
+                        onDismiss = { pendingUpdate = null }
                     )
                 }
             }
