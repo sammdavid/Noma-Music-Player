@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -115,6 +116,7 @@ import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaDestructive
+import com.example.noma.ui.theme.NomaEqAccent
 import com.example.noma.ui.theme.NomaEqBandColors
 import com.example.noma.ui.theme.NomaEqRtaFillTop
 import com.example.noma.ui.theme.NomaEqRtaPreStroke
@@ -573,13 +575,13 @@ private fun EqualizerGraphCard(
     }
 
     val onSurfaceColor = NomaOnSurface
-    val onPrimaryColor = NomaOnPrimary
     val gridLineColor = NomaOutlineVariant.copy(alpha = 0.22f)
     val zeroLineColor = NomaOutlineVariant.copy(alpha = 0.58f)
     val rtaFillTopColor = NomaEqRtaFillTop
     val rtaStrokeColor = NomaEqRtaStroke
     val rtaPreColor = NomaEqRtaPreStroke
     val bandPalette = NomaEqBandColors
+    val eqAccent = NomaEqAccent
 
     Column(
         modifier = Modifier
@@ -969,7 +971,7 @@ private fun EqualizerGraphCard(
                 // 4. Selected Band Individual Response Fill & Bell Outline
                 val selBand = settings.bands.firstOrNull { it.id == selectedBandId }
                 if (selBand != null && selBand.isEffectivelyActive) {
-                    val selColor = bandColorFor(selBand.id, bandPalette)
+                    val selColor = eqAccent
                     EqResponse.computeSingleBandCurveDb(selBand, freqGrid, sampleRateHz, selectedBandCurveBuf)
                     bandPath.reset()
                     bandFillPath.reset()
@@ -1058,7 +1060,7 @@ private fun EqualizerGraphCard(
                     val radius = if (isSel) 11.5.dp.toPx() else 9.dp.toPx()
                     if (isSel) {
                         drawCircle(
-                            color = color.copy(alpha = 0.24f),
+                            color = eqAccent.copy(alpha = 0.24f),
                             radius = radius + 5.dp.toPx(),
                             center = center
                         )
@@ -1072,13 +1074,13 @@ private fun EqualizerGraphCard(
                         )
                         if (isSel) {
                             drawCircle(
-                                color = onSurfaceColor,
+                                color = eqAccent,
                                 radius = radius,
                                 center = center,
                                 style = Stroke(width = 1.6.dp.toPx())
                             )
                         }
-                        nodeLabelPaint.color = Color.White.toArgb()
+                        nodeLabelPaint.color = nodeLabelColorFor(color).toArgb()
                     } else {
                         drawCircle(
                             color = NomaSurfaceContainer,
@@ -1152,6 +1154,10 @@ private fun EqualizerGraphCard(
 private fun bandColorFor(bandId: Int, palette: List<Color>): Color =
     palette[(bandId - 1).coerceAtLeast(0) % palette.size]
 
+/** Picks ink or white for the band numeral based on the node's luminance. */
+private fun nodeLabelColorFor(fill: Color): Color =
+    if (fill.luminance() > 0.45f) Color(0xFF1B1C1C) else Color.White
+
 // ── 3. Selected Band Inspector Card ──────────────────────────────────────────
 
 @Composable
@@ -1168,7 +1174,7 @@ private fun SelectedBandCard(
     onDeleteBand: () -> Unit
 ) {
     val bandPalette = NomaEqBandColors
-    val accent = bandColorFor(selectedBand.id, bandPalette)
+    val accent = NomaEqAccent
 
     Column(
         modifier = Modifier
@@ -1189,7 +1195,7 @@ private fun SelectedBandCard(
         ) {
             bands.forEach { band ->
                 val isSelected = band.id == selectedBand.id
-                val dotColor = bandColorFor(band.id, bandPalette)
+                val dotColor = if (isSelected) NomaOnPrimary else bandColorFor(band.id, bandPalette)
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)

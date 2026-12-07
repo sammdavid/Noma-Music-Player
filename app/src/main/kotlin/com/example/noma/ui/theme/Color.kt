@@ -145,19 +145,38 @@ val NomaAmoledSwatch = AmoledNomaPalette.background
 val NomaAmoledSwatchBorder = AmoledNomaPalette.outlineVariant
 val NomaDestructive = Color(0xFFE53935)
 
-// Parametric Equalizer 10-band node & curve accent palette
-val NomaEqBandColors: List<Color> = listOf(
-    Color(0xFFE06C5A), // Band 1: Warm Coral
-    Color(0xFFD99B38), // Band 2: Amber Gold
-    Color(0xFF7CB368), // Band 3: Sage Leaf
-    Color(0xFF45A894), // Band 4: Seafoam Teal
-    Color(0xFF4A9AD4), // Band 5: Cerulean Sky
-    Color(0xFF6B7FD7), // Band 6: Indigo Periwinkle
-    Color(0xFF9B72CF), // Band 7: Soft Violet
-    Color(0xFFCC6B9E), // Band 8: Muted Rose
-    Color(0xFF5AB8B8), // Band 9: Glacier Cyan
-    Color(0xFFC98659)  // Band 10: Burnished Copper
+// Parametric Equalizer band nodes: restrained graphite ramp (repeats across bands).
+// Band identity comes from the node numeral, not hue; the selected band gets the
+// single sage accent below so the graph stays calm against the paper/charcoal shell.
+private val LightEqBandColors: List<Color> = listOf(
+    Color(0xFF6B665E), // Warm graphite, lightest
+    Color(0xFF5C574F),
+    Color(0xFF4D4841),
+    Color(0xFF3E3A34),
+    Color(0xFF2F2C27)  // Near-ink, darkest
 )
+
+private val DarkEqBandColors: List<Color> = listOf(
+    Color(0xFFD6D2CA), // Warm graphite, lightest
+    Color(0xFFBDB8B0),
+    Color(0xFFA49F97),
+    Color(0xFF8B867E),
+    Color(0xFF726D66)  // Darkest
+)
+
+val NomaEqBandColors: List<Color>
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> LightEqBandColors
+        NomaThemeMode.DARK, NomaThemeMode.AMOLED -> DarkEqBandColors
+    }
+
+/** Selected-band halo, outline, and individual response curve. Matches the RTA sage. */
+val NomaEqAccent: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color(0xFF2F5E4E)
+    } else {
+        Color(0xFF8CD4BA)
+    }
 val NomaEqRtaFillTop: Color
     get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
         Color(0xFF3E6B5C).copy(alpha = 0.26f)
