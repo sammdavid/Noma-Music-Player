@@ -24,6 +24,7 @@ import java.net.URL
 class CompanionHttpServerTest {
 
     private lateinit var dataSource: FakeCompanionDataSource
+    private lateinit var remoteBus: RemoteCommandBus
     private lateinit var server: CompanionHttpServer
     private var port: Int = 0
 
@@ -39,7 +40,8 @@ class CompanionHttpServerTest {
             artById = mapOf(1L to sampleArtBytes),
             playlistArtById = mapOf("pl-1" to samplePlaylistArtBytes)
         )
-        server = CompanionHttpServer(dataSource = dataSource, preferredPort = 0)
+        remoteBus = RemoteCommandBus()
+        server = CompanionHttpServer(dataSource = dataSource, preferredPort = 0, remoteBus = remoteBus)
         port = server.start()
         assertTrue("Expected ephemeral port > 0", port > 0)
     }
@@ -273,6 +275,58 @@ class CompanionHttpServerTest {
         )
         assertEquals(400, badName.code)
         assertEquals(1, dataSource.uploadedFiles.size)
+    }
+
+    @Test
+    fun remotePollAndStateEndpointsSyncHandoffBidirectionally() {
+        val token = pairAndGetToken()
+        val auth = mapOf("Authorization" to "Bearer $token")
+
+        // Initial poll returns seq 0 and null command
+        val initRes = httpRequest("GET", "/api/remote/poll?init=1", headers = auth)
+        assertEquals(200, initRes.code)
+        val initJson = Json.parseToJsonElement(initRes.bodyText).jsonObject
+        assertEquals(0L, initJson["latestSeq"]?.jsonPrimitive?.long)
+
+        // Enqueue a Spotify Connect–style handoff command on a background thread while polling
+        Thread {
+            Thread.sleep(40)
+            remoteBus.isRoutingToPc = true
+            remoteBus.enqueue(
+                action = "handoff_queue",
+                songIds = listOf(1L, 2L),
+                startIndex = 0,
+                positionMs = 42_500L,
+                shuffle = false,
+                repeatMode = "all"
+            )
+        }.start()
+
+        val pollRes = httpRequest("GET", "/api/remote/poll?after=0&timeoutMs=2000", headers = auth)
+        assertEquals(200, pollRes.code)
+        val pollJson = Json.parseToJsonElement(pollRes.bodyText).jsonObject
+        assertEquals(1L, pollJson["latestSeq"]?.jsonPrimitive?.long)
+        val cmdObj = pollJson["command"]!!.jsonObject
+        assertEquals("handoff_queue", cmdObj["action"]?.jsonPrimitive?.content)
+        assertEquals(42_500L, cmdObj["positionMs"]?.jsonPrimitive?.long)
+        assertEquals("all", cmdObj["repeatMode"]?.jsonPrimitive?.content)
+        assertEquals(2, cmdObj["songIds"]?.jsonArray?.size)
+
+        // Desktop reports playback state back to phone
+        var receivedReport: RemotePlaybackReport? = null
+        remoteBus.onDesktopStateReported = { receivedReport = it }
+
+        val stateRes = httpRequest(
+            method = "POST",
+            path = "/api/remote/state",
+            headers = auth + ("Content-Type" to "application/json"),
+            body = """{"active":true,"currentSongId":1,"isPlaying":true,"positionMs":44000,"durationMs":245000,"shuffle":false,"repeatMode":"all"}""".toByteArray()
+        )
+        assertEquals(200, stateRes.code)
+        assertNotNull(receivedReport)
+        assertEquals(1L, receivedReport!!.currentSongId)
+        assertEquals(44_000L, receivedReport!!.positionMs)
+        assertTrue(receivedReport!!.isPlaying)
     }
 
     @Test

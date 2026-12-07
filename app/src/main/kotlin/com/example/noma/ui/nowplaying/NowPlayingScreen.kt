@@ -1,7 +1,9 @@
 package com.example.noma.ui.nowplaying
 
+import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -78,6 +80,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -90,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.noma.audio.eq.EqualizerState
 import com.example.noma.data.Song
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AudioOutputBottomSheet
@@ -99,6 +104,8 @@ import com.example.noma.ui.components.activeAudioOutputIcon
 import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaPrimary
 import com.example.noma.ui.theme.NomaPrimaryContainer
+import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.delay
 
 private val HorizontalMargin = 24.dp
@@ -122,8 +129,23 @@ fun NowPlayingScreen(
     val audioOutput by playerViewModel?.audioOutput?.collectAsStateWithLifecycle() ?: remember { mutableStateOf("Phone Speaker") }
     val isShuffle by playerViewModel?.isShuffleEnabled?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val repeatMode by playerViewModel?.repeatMode?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
+    val eqSettings by (playerViewModel?.eqSettings ?: EqualizerState.settings).collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val view = LocalView.current
+    val appThemeMode = currentNomaThemeMode
+    DisposableEffect(view, appThemeMode) {
+        val window = (view.context as? Activity)?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            val restoreLight = currentNomaThemeMode == NomaThemeMode.LIGHT
+            controller?.isAppearanceLightStatusBars = restoreLight
+            controller?.isAppearanceLightNavigationBars = restoreLight
+        }
+    }
+
     var showAudioOutputSheet by remember { mutableStateOf(false) }
     var showTrackOptionsSheet by remember { mutableStateOf(false) }
     var showLyricsOverlay by remember { mutableStateOf(false) }
@@ -465,6 +487,9 @@ fun NowPlayingScreen(
                                 } else {
                                     append("16-bit / 44.1 kHz")
                                 }
+                            }
+                            if (eqSettings.enabled) {
+                                append(" • EQ")
                             }
                         },
                         fontSize = 11.sp,

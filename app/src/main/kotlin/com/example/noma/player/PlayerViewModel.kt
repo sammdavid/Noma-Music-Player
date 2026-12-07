@@ -25,7 +25,14 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.noma.audio.eq.EqBand
+import com.example.noma.audio.eq.EqFilterType
+import com.example.noma.audio.eq.EqPreset
+import com.example.noma.audio.eq.EqSettings
+import com.example.noma.audio.eq.EqualizerState
+import com.example.noma.audio.eq.RtaMode
 import com.example.noma.companion.CompanionBridge
+import com.example.noma.companion.RemotePlaybackReport
 import com.example.noma.data.DetectedAudioFolder
 import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.data.LyricsRepository
@@ -33,6 +40,7 @@ import com.example.noma.data.MusicFolderFilter
 import com.example.noma.data.MusicRepository
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.service.MusicService
 import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.applyNomaThemeMode
@@ -157,6 +165,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Real-time 52-band frequency spectrum (0f..1f) from ExoPlayer's PCM stream. */
     val spectrumBands: StateFlow<FloatArray> = AudioSpectrumBus.bands
+
+    // ── Parametric Equalizer state ─────────────────────────────────────────────
+    private val eqInit = EqualizerState.ensureInitialized(application)
+    val eqSettings: StateFlow<EqSettings> = EqualizerState.settings
+    val eqUserPresets: StateFlow<List<EqPreset>> = EqualizerState.userPresets
+
+    fun setEqEnabled(enabled: Boolean) = EqualizerState.setEnabled(enabled)
+    fun setEqRtaMode(mode: RtaMode) = EqualizerState.setRtaMode(mode)
+    fun setEqPreamp(auto: Boolean, manualDb: Float) = EqualizerState.setPreamp(auto, manualDb)
+    fun updateEqBand(bandId: Int, transform: (EqBand) -> EqBand) = EqualizerState.updateBand(bandId, transform)
+    fun addEqBand(freqHz: Float, gainDb: Float = 0f, type: EqFilterType = EqFilterType.PEAK, q: Float = 1.0f): Int? =
+        EqualizerState.addBand(freqHz, gainDb, type, q)
+    fun removeEqBand(bandId: Int): EqBand? = EqualizerState.removeBand(bandId)
+    fun restoreEqBand(band: EqBand) = EqualizerState.restoreBand(band)
+    fun resetEqToFlat() = EqualizerState.resetToFlat()
+    fun applyEqPreset(presetId: String) = EqualizerState.applyPreset(presetId)
+    fun saveEqPreset(name: String): EqPreset? = EqualizerState.saveUserPreset(name)
+    fun renameEqPreset(presetId: String, newName: String) = EqualizerState.renameUserPreset(presetId, newName)
+    fun deleteEqPreset(presetId: String) = EqualizerState.deleteUserPreset(presetId)
 
     private val _isDockExpanded = MutableStateFlow(false)
     val isDockExpanded: StateFlow<Boolean> = _isDockExpanded.asStateFlow()
@@ -335,29 +362,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var progressJob: Job? = null
+    private var remoteProgressJob: Job? = null
     private var activeSourceType: RecentlyPlayedType = RecentlyPlayedType.TRACK
     private var activeSourceName: String? = null
 
+    private val isRoutingToPc: Boolean
+        get() = CompanionBridge.state.value.isRoutingToPc
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isRoutingToPc) return
             _isPlaying.value = isPlaying
             if (isPlaying) startProgressTracking() else stopProgressTracking()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (isRoutingToPc) return
             updateCurrentSong(mediaItem)
             controller?.let { syncQueueFromController(it) }
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (isRoutingToPc) return
             controller?.let { syncQueueFromController(it) }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            if (isRoutingToPc) return
             _audioFormat.value = extractAudioFormat(tracks)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (isRoutingToPc) return
             if (playbackState == Player.STATE_ENDED) {
                 _isPlaying.value = false
                 stopProgressTracking()
@@ -365,10 +401,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (isRoutingToPc) return
             _isShuffleEnabled.value = shuffleModeEnabled
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
+            if (isRoutingToPc) return
             _repeatMode.value = repeatMode
         }
     }
@@ -378,6 +416,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
         connectToService()
         CompanionBridge.onLibraryMutated = { loadSongs() }
+        CompanionBridge.onRequestRouteToPc = { enable -> setRouteToPc(enable) }
+        CompanionBridge.remoteBus.onDesktopStateReported = { report ->
+            viewModelScope.launch {
+                applyRemoteDesktopState(report)
+            }
+        }
         viewModelScope.launch {
             combine(_songs, _userPlaylists, _favoriteSongIds, _musicFolders) { songs, playlists, favs, folders ->
                 CompanionBridge.updateLibrary(songs, playlists, favs, folders.size)
@@ -449,7 +493,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     byAlbum.getOrPut(s.album) { mutableListOf() }.add(s)
                 }
             }
-            byId to byAlbum
+            val orderedByAlbum = byAlbum.mapValues { (_, list) -> list.sortedByAlbumTrackOrder() }
+            byId to orderedByAlbum
         }
         songsById = idMap
         songsByAlbum = albumMap
@@ -462,6 +507,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun play(song: Song) {
         stopPreview()
         _isMiniPlayerDismissed.value = false
+        if (isRoutingToPc) {
+            activeSourceType = RecentlyPlayedType.TRACK
+            activeSourceName = null
+            _queue.value = listOf(song)
+            _currentQueueIndex.value = 0
+            _currentSong.value = song
+            _currentPosition.value = 0L
+            _progress.value = 0f
+            _isPlaying.value = true
+            startRemoteProgressInterpolation()
+            recordRecentlyPlayed(song, RecentlyPlayedType.TRACK, null)
+            CompanionBridge.remoteBus.enqueue(
+                action = "handoff_queue",
+                songIds = listOf(song.id),
+                startIndex = 0,
+                positionMs = 0L,
+                shuffle = _isShuffleEnabled.value,
+                repeatMode = repeatModeToWire(_repeatMode.value)
+            )
+            return
+        }
         val ctrl = controller
         if (ctrl == null) {
             pendingControllerAction = { play(song) }
@@ -487,6 +553,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         stopPreview()
         if (songs.isEmpty()) return
         _isMiniPlayerDismissed.value = false
+        if (isRoutingToPc) {
+            activeSourceType = sourceType
+            activeSourceName = sourceName
+            val resolvedStart = if (enableShuffle == true) {
+                songs.indices.random()
+            } else {
+                startIndex.coerceIn(0, songs.lastIndex)
+            }
+            if (enableShuffle != null) {
+                _isShuffleEnabled.value = enableShuffle
+            }
+            val targetSong = songs.getOrNull(resolvedStart)
+            _queue.value = songs
+            _currentQueueIndex.value = resolvedStart
+            _currentSong.value = targetSong
+            _currentPosition.value = 0L
+            _progress.value = 0f
+            _isPlaying.value = true
+            startRemoteProgressInterpolation()
+            if (targetSong != null) {
+                recordRecentlyPlayed(targetSong, sourceType, sourceName)
+            }
+            CompanionBridge.remoteBus.enqueue(
+                action = "handoff_queue",
+                songIds = songs.map { it.id },
+                startIndex = resolvedStart,
+                positionMs = 0L,
+                shuffle = _isShuffleEnabled.value,
+                repeatMode = repeatModeToWire(_repeatMode.value)
+            )
+            return
+        }
         val ctrl = controller
         if (ctrl == null) {
             pendingControllerAction = { playQueue(songs, startIndex, sourceType, sourceName, enableShuffle) }
@@ -553,6 +651,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Jumps directly to [index] in the live queue and starts playing. */
     fun jumpToQueueIndex(index: Int) {
         stopPreview()
+        if (isRoutingToPc) {
+            val q = _queue.value
+            if (index !in q.indices) return
+            _currentQueueIndex.value = index
+            _currentSong.value = q[index]
+            _currentPosition.value = 0L
+            _progress.value = 0f
+            _isPlaying.value = true
+            startRemoteProgressInterpolation()
+            CompanionBridge.remoteBus.enqueue(action = "jump_index", startIndex = index)
+            return
+        }
         val ctrl = controller ?: return
         if (index !in 0 until ctrl.mediaItemCount) return
         ctrl.seekTo(index, 0L)
@@ -646,6 +756,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlayPause() {
         stopPreview()
+        if (isRoutingToPc) {
+            val nextPlaying = !_isPlaying.value
+            _isPlaying.value = nextPlaying
+            if (nextPlaying) {
+                _isMiniPlayerDismissed.value = false
+                startRemoteProgressInterpolation()
+                CompanionBridge.remoteBus.enqueue(action = "play")
+            } else {
+                stopRemoteProgressInterpolation()
+                CompanionBridge.remoteBus.enqueue(action = "pause")
+            }
+            return
+        }
         val ctrl = controller
         if (ctrl == null) {
             pendingControllerAction = { togglePlayPause() }
@@ -664,6 +787,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissMiniPlayer() {
         _isMiniPlayerDismissed.value = true
+        if (isRoutingToPc) {
+            _isPlaying.value = false
+            stopRemoteProgressInterpolation()
+            CompanionBridge.remoteBus.enqueue(action = "pause")
+            return
+        }
         val ctrl = controller ?: return
         if (ctrl.isPlaying) {
             ctrl.pause()
@@ -671,6 +800,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipNext() {
+        if (isRoutingToPc) {
+            val q = _queue.value
+            if (q.isNotEmpty()) {
+                val nextIdx = (_currentQueueIndex.value + 1).let {
+                    if (it in q.indices) it else if (_repeatMode.value != Player.REPEAT_MODE_OFF) 0 else -1
+                }
+                if (nextIdx in q.indices) {
+                    _currentQueueIndex.value = nextIdx
+                    _currentSong.value = q[nextIdx]
+                    _currentPosition.value = 0L
+                    _progress.value = 0f
+                }
+            }
+            CompanionBridge.remoteBus.enqueue(action = "next")
+            return
+        }
         val ctrl = controller ?: return
         if (ctrl.mediaItemCount == 0) {
             prepareDefaultQueueIfEmpty(ctrl)
@@ -679,6 +824,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipPrevious() {
+        if (isRoutingToPc) {
+            if (_currentPosition.value > 3_500L) {
+                _currentPosition.value = 0L
+                _progress.value = 0f
+            } else {
+                val q = _queue.value
+                val prevIdx = (_currentQueueIndex.value - 1).coerceAtLeast(0)
+                if (prevIdx in q.indices) {
+                    _currentQueueIndex.value = prevIdx
+                    _currentSong.value = q[prevIdx]
+                    _currentPosition.value = 0L
+                    _progress.value = 0f
+                }
+            }
+            CompanionBridge.remoteBus.enqueue(action = "prev")
+            return
+        }
         val ctrl = controller ?: return
         if (ctrl.mediaItemCount == 0) {
             prepareDefaultQueueIfEmpty(ctrl)
@@ -687,6 +849,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleShuffle() {
+        if (isRoutingToPc) {
+            val next = !_isShuffleEnabled.value
+            _isShuffleEnabled.value = next
+            CompanionBridge.remoteBus.enqueue(action = "set_shuffle", shuffle = next)
+            return
+        }
         val ctrl = controller ?: return
         val next = !ctrl.shuffleModeEnabled
         ctrl.shuffleModeEnabled = next
@@ -694,6 +862,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cycleRepeatMode() {
+        if (isRoutingToPc) {
+            val next = when (_repeatMode.value) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            _repeatMode.value = next
+            CompanionBridge.remoteBus.enqueue(
+                action = "set_repeat",
+                repeatMode = repeatModeToWire(next)
+            )
+            return
+        }
         val ctrl = controller ?: return
         val next = when (ctrl.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -706,6 +887,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Seek to [fraction] (0f–1f) of the total track duration. */
     fun seekTo(fraction: Float) {
+        if (isRoutingToPc) {
+            val duration = _currentSong.value?.duration ?: 0L
+            if (duration > 0L) {
+                val clamped = fraction.coerceIn(0f, 1f)
+                val targetMs = (clamped * duration).toLong()
+                _currentPosition.value = targetMs
+                _progress.value = clamped
+                CompanionBridge.remoteBus.enqueue(action = "seek", positionMs = targetMs)
+            }
+            return
+        }
         val ctrl = controller ?: return
         val duration = ctrl.duration
         if (duration > 0 && duration != C.TIME_UNSET) {
@@ -719,6 +911,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Seek directly to an absolute timestamp in milliseconds (used by synced lyrics). */
     fun seekToMs(positionMs: Long) {
+        if (isRoutingToPc) {
+            val duration = _currentSong.value?.duration ?: 0L
+            val clampedMs = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
+            _currentPosition.value = clampedMs
+            if (duration > 0L) {
+                _progress.value = (clampedMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            }
+            CompanionBridge.remoteBus.enqueue(action = "seek", positionMs = clampedMs)
+            return
+        }
         val ctrl = controller ?: return
         val duration = ctrl.duration
         val clampedMs = if (duration > 0 && duration != C.TIME_UNSET) {
@@ -731,6 +933,151 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _progress.value = (clampedMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
         }
         ctrl.seekTo(clampedMs)
+    }
+
+    // ── Spotify Connect–style PC Audio Output Handoff & Remote Sync ───────────
+
+    fun setRouteToPc(enable: Boolean) {
+        if (enable) {
+            val st = CompanionBridge.state.value
+            if (!st.isRunning || st.connectedClients.isEmpty()) return
+
+            stopPreview()
+            val ctrl = controller
+            if (ctrl != null && ctrl.mediaItemCount == 0) {
+                prepareDefaultQueueIfEmpty(ctrl)
+                syncQueueFromController(ctrl)
+            }
+
+            val posMs = (ctrl?.currentPosition?.takeIf { it >= 0L } ?: _currentPosition.value).coerceAtLeast(0L)
+            ctrl?.pause()
+            stopProgressTracking()
+
+            val queueSongs = _queue.value.ifEmpty {
+                listOfNotNull(_currentSong.value ?: _songs.value.firstOrNull())
+            }
+            val startIdx = _currentQueueIndex.value.takeIf { it in queueSongs.indices } ?: 0
+            val activeSong = queueSongs.getOrNull(startIdx)
+
+            CompanionBridge.setRoutingToPc(true)
+            val pcName = st.connectedClients.first().name
+            _audioOutput.value = "PC · $pcName"
+            _queue.value = queueSongs
+            _currentQueueIndex.value = startIdx
+            _currentSong.value = activeSong
+            _currentPosition.value = posMs
+            val dur = activeSong?.duration ?: 0L
+            if (dur > 0L) {
+                _progress.value = (posMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+            }
+            _isMiniPlayerDismissed.value = false
+            _isPlaying.value = true
+            startRemoteProgressInterpolation()
+
+            if (queueSongs.isNotEmpty()) {
+                CompanionBridge.remoteBus.enqueue(
+                    action = "handoff_queue",
+                    songIds = queueSongs.map { it.id },
+                    startIndex = startIdx,
+                    positionMs = posMs,
+                    shuffle = _isShuffleEnabled.value,
+                    repeatMode = repeatModeToWire(_repeatMode.value)
+                )
+            }
+        } else {
+            if (!CompanionBridge.state.value.isRoutingToPc) return
+            val wasPlaying = _isPlaying.value
+            val posMs = _currentPosition.value.coerceAtLeast(0L)
+            val queueSongs = _queue.value
+            val idx = _currentQueueIndex.value.coerceAtLeast(0)
+
+            stopRemoteProgressInterpolation()
+            CompanionBridge.setRoutingToPc(false)
+            CompanionBridge.remoteBus.enqueue(action = "stop_remote")
+            refreshAudioOutput()
+
+            val ctrl = controller
+            if (ctrl != null && queueSongs.isNotEmpty()) {
+                val safeIdx = idx.coerceIn(0, queueSongs.lastIndex)
+                ctrl.setMediaItems(queueSongs.map { it.toMediaItem() }, safeIdx, posMs)
+                ctrl.prepare()
+                if (wasPlaying) {
+                    ctrl.play()
+                    startProgressTracking()
+                } else {
+                    ctrl.pause()
+                }
+                _isPlaying.value = wasPlaying
+            } else {
+                _isPlaying.value = false
+            }
+        }
+    }
+
+    private fun startRemoteProgressInterpolation() {
+        remoteProgressJob?.cancel()
+        remoteProgressJob = viewModelScope.launch {
+            while (isRoutingToPc && _isPlaying.value) {
+                delay(100L)
+                if (!isRoutingToPc || !_isPlaying.value) break
+                val dur = _currentSong.value?.duration ?: 0L
+                if (dur > 0L) {
+                    val next = (_currentPosition.value + 100L).coerceAtMost(dur)
+                    _currentPosition.value = next
+                    _progress.value = (next.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                }
+            }
+        }
+    }
+
+    private fun stopRemoteProgressInterpolation() {
+        remoteProgressJob?.cancel()
+        remoteProgressJob = null
+    }
+
+    private fun applyRemoteDesktopState(report: RemotePlaybackReport) {
+        if (!isRoutingToPc || !report.active) return
+
+        report.currentSongId?.let { songId ->
+            val matched = songsById[songId]
+            if (matched != null && _currentSong.value?.id != songId) {
+                _currentSong.value = matched
+                val qIdx = _queue.value.indexOfFirst { it.id == songId }
+                if (qIdx >= 0) {
+                    _currentQueueIndex.value = qIdx
+                }
+            }
+        }
+
+        val wasPlaying = _isPlaying.value
+        _isPlaying.value = report.isPlaying
+        if (report.isPlaying && !wasPlaying) {
+            startRemoteProgressInterpolation()
+        } else if (!report.isPlaying && wasPlaying) {
+            stopRemoteProgressInterpolation()
+        }
+
+        val dur = report.durationMs.takeIf { it > 0L } ?: _currentSong.value?.duration ?: 0L
+        val clampedPos = if (dur > 0L) report.positionMs.coerceIn(0L, dur) else report.positionMs.coerceAtLeast(0L)
+        _currentPosition.value = clampedPos
+        if (dur > 0L) {
+            _progress.value = (clampedPos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+        }
+
+        _isShuffleEnabled.value = report.shuffle
+        _repeatMode.value = wireToRepeatMode(report.repeatMode)
+    }
+
+    private fun repeatModeToWire(mode: Int): String = when (mode) {
+        Player.REPEAT_MODE_ALL -> "all"
+        Player.REPEAT_MODE_ONE -> "one"
+        else -> "off"
+    }
+
+    private fun wireToRepeatMode(raw: String): Int = when (raw.lowercase()) {
+        "all" -> Player.REPEAT_MODE_ALL
+        "one" -> Player.REPEAT_MODE_ONE
+        else -> Player.REPEAT_MODE_OFF
     }
 
     // ── Progress tracking ──────────────────────────────────────────────────────
@@ -800,6 +1147,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun refreshAudioOutput() {
+        if (isRoutingToPc) {
+            val pcName = CompanionBridge.state.value.connectedClients.firstOrNull()?.name ?: "Desktop"
+            _audioOutput.value = "PC · $pcName"
+            return
+        }
         val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         val bt = devices.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
@@ -932,7 +1284,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val albumsMap = songsByAlbum.ifEmpty {
-            allSongs.filter { it.album.isNotBlank() }.groupBy { it.album }
+            allSongs
+                .filter { it.album.isNotBlank() }
+                .groupBy { it.album }
+                .mapValues { (_, list) -> list.sortedByAlbumTrackOrder() }
         }
 
         return albumsMap.entries
@@ -1027,7 +1382,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return records.mapNotNull { rec ->
             val song = songMap[rec.songId] ?: return@mapNotNull null
             if (rec.type == RecentlyPlayedType.ALBUM && !rec.collectionName.isNullOrBlank()) {
-                val albumSongs = albumMap[rec.collectionName] ?: allSongs.filter { it.album == rec.collectionName }
+                val albumSongs = albumMap[rec.collectionName]
+                    ?: allSongs.filter { it.album == rec.collectionName }.sortedByAlbumTrackOrder()
                 RecentlyPlayedEntry(
                     song = albumSongs.firstOrNull() ?: song,
                     playedAtMs = rec.playedAtMs,
@@ -1532,6 +1888,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ── Cleanup ────────────────────────────────────────────────────────────────
     override fun onCleared() {
         CompanionBridge.onLibraryMutated = null
+        CompanionBridge.onRequestRouteToPc = null
+        CompanionBridge.remoteBus.onDesktopStateReported = null
+        stopRemoteProgressInterpolation()
         stopPreview()
         previewPlayer?.release()
         previewPlayer = null

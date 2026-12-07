@@ -75,6 +75,7 @@ import com.example.noma.data.CachedEmbeddedMetadata
 import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.TrackArtwork
@@ -259,7 +260,9 @@ fun HomeScreen(
                                                     if (isCurrent) {
                                                         playerViewModel?.togglePlayPause()
                                                     } else if (isAlbum) {
-                                                        val albumSongs = songs.filter { it.album == entry.collectionName }
+                                                        val albumSongs = songs
+                                                            .filter { it.album == entry.collectionName }
+                                                            .sortedByAlbumTrackOrder()
                                                         if (albumSongs.isNotEmpty()) {
                                                             playerViewModel?.playQueue(
                                                                 albumSongs,

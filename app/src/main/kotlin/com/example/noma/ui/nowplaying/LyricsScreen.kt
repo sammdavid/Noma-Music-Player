@@ -63,10 +63,13 @@ import com.example.noma.data.LyricsRepository
 import com.example.noma.data.ParsedLyrics
 import com.example.noma.data.Song
 import com.example.noma.ui.components.TrackArtwork
-import com.example.noma.ui.theme.NomaBackground
-import com.example.noma.ui.theme.NomaOnSurface
-import com.example.noma.ui.theme.NomaOnSurfaceVariant
-import com.example.noma.ui.theme.NomaOutlineVariant
+import com.example.noma.ui.theme.NomaLyricsBackground
+import com.example.noma.ui.theme.NomaLyricsOnSurface
+import com.example.noma.ui.theme.NomaLyricsOnSurfaceVariant
+import com.example.noma.ui.theme.NomaLyricsOutlineVariant
+import com.example.noma.ui.theme.NomaLyricsSurface
+import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.flow.StateFlow
 
 private val LyricEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
@@ -138,7 +141,7 @@ fun LyricsOverlayScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NomaBackground)
+            .background(NomaLyricsBackground)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -167,18 +170,31 @@ fun LyricsOverlayScreen(
             )
         }
 
-        // Frosted-glass ambient gradient scrim (matching NowPlaying & Album/Playlist frosted feel)
-        val lyricsBgColor = NomaBackground
-        val lyricsScrimBrush = remember(lyricsBgColor) {
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.00f to lyricsBgColor.copy(alpha = 0.62f),
-                    0.25f to lyricsBgColor.copy(alpha = 0.56f),
-                    0.55f to lyricsBgColor.copy(alpha = 0.72f),
-                    0.82f to lyricsBgColor.copy(alpha = 0.86f),
-                    1.00f to lyricsBgColor.copy(alpha = 0.94f)
+        // Dark / AMOLED frosted ambient gradient scrim across all app themes
+        val isAmoled = currentNomaThemeMode == NomaThemeMode.AMOLED
+        val lyricsBgColor = NomaLyricsBackground
+        val lyricsScrimBrush = remember(lyricsBgColor, isAmoled) {
+            if (isAmoled) {
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.00f to lyricsBgColor.copy(alpha = 0.74f),
+                        0.25f to lyricsBgColor.copy(alpha = 0.68f),
+                        0.55f to lyricsBgColor.copy(alpha = 0.82f),
+                        0.82f to lyricsBgColor.copy(alpha = 0.92f),
+                        1.00f to lyricsBgColor.copy(alpha = 0.98f)
+                    )
                 )
-            )
+            } else {
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.00f to lyricsBgColor.copy(alpha = 0.68f),
+                        0.25f to lyricsBgColor.copy(alpha = 0.62f),
+                        0.55f to lyricsBgColor.copy(alpha = 0.76f),
+                        0.82f to lyricsBgColor.copy(alpha = 0.88f),
+                        1.00f to lyricsBgColor.copy(alpha = 0.95f)
+                    )
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -206,7 +222,7 @@ fun LyricsOverlayScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .border(1.dp, NomaLyricsOutlineVariant.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -214,14 +230,14 @@ fun LyricsOverlayScreen(
                         text = song?.title ?: "Lyrics",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NomaOnSurface,
+                        color = NomaLyricsOnSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = song?.artist ?: "",
                         fontSize = 12.sp,
-                        color = NomaOnSurfaceVariant,
+                        color = NomaLyricsOnSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -231,15 +247,15 @@ fun LyricsOverlayScreen(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(NomaBackground.copy(alpha = 0.72f))
-                        .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), CircleShape)
+                        .background(NomaLyricsSurface.copy(alpha = 0.72f))
+                        .border(1.dp, NomaLyricsOutlineVariant.copy(alpha = 0.45f), CircleShape)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = "Close Lyrics",
-                        tint = NomaOnSurface,
+                        tint = NomaLyricsOnSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -255,7 +271,7 @@ fun LyricsOverlayScreen(
                 when {
                     isLoading -> {
                         CircularProgressIndicator(
-                            color = NomaOnSurface,
+                            color = NomaLyricsOnSurface,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(26.dp)
                         )
@@ -269,13 +285,13 @@ fun LyricsOverlayScreen(
                                 text = "No lyrics available",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NomaOnSurface
+                                color = NomaLyricsOnSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "No embedded lyrics were found in this track's metadata.",
                                 fontSize = 13.sp,
-                                color = NomaOnSurfaceVariant
+                                color = NomaLyricsOnSurfaceVariant
                             )
                         }
                     }
@@ -338,7 +354,7 @@ fun LyricsOverlayScreen(
                                     fontSize = if (lyrics.isSynced) 23.sp else 18.sp,
                                     lineHeight = if (lyrics.isSynced) 31.sp else 27.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = NomaOnSurface,
+                                    color = NomaLyricsOnSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .graphicsLayer {

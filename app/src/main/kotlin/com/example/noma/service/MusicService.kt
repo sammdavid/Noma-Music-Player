@@ -18,6 +18,10 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.noma.MainActivity
 import com.example.noma.R
+import com.example.noma.audio.eq.EqAudioProcessor
+import com.example.noma.audio.eq.EqualizerState
+import com.example.noma.audio.rta.RtaAnalyzer
+import com.example.noma.audio.rta.RtaBus
 import com.example.noma.player.AudioSpectrumBus
 
 /**
@@ -43,6 +47,17 @@ class MusicService : MediaSessionService() {
             }
         setMediaNotificationProvider(notificationProvider)
 
+        EqualizerState.ensureInitialized(this)
+
+        val preEqRtaAnalyzer = RtaAnalyzer(
+            isActiveProvider = { RtaBus.isPreActive },
+            onPublish = { smoothed, _ -> RtaBus.publishPre(smoothed) }
+        )
+        val eqAudioProcessor = EqAudioProcessor()
+        val postEqRtaAnalyzer = RtaAnalyzer(
+            isActiveProvider = { RtaBus.isPostActive },
+            onPublish = { smoothed, peak -> RtaBus.publishPost(smoothed, peak) }
+        )
         val spectrumAnalyzer = AudioSpectrumAnalyzer()
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -53,7 +68,14 @@ class MusicService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(TeeAudioProcessor(spectrumAnalyzer)))
+                    .setAudioProcessors(
+                        arrayOf(
+                            TeeAudioProcessor(preEqRtaAnalyzer),
+                            eqAudioProcessor,
+                            TeeAudioProcessor(postEqRtaAnalyzer),
+                            TeeAudioProcessor(spectrumAnalyzer)
+                        )
+                    )
                     .build()
             }
         }
@@ -72,6 +94,7 @@ class MusicService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) {
                     AudioSpectrumBus.clear()
+                    RtaBus.clear()
                 }
             }
         })
@@ -103,6 +126,7 @@ class MusicService : MediaSessionService() {
 
     override fun onDestroy() {
         AudioSpectrumBus.clear()
+        RtaBus.clear()
         mediaSession?.run {
             player.release()
             release()

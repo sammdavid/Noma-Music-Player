@@ -70,6 +70,7 @@ import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.MediaSource
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
@@ -146,7 +147,7 @@ fun AlbumScreen(
     }
 
     val albumSongs = remember(allSongs, albumName, isOnline) {
-        if (isOnline) emptyList() else allSongs.filter { it.album == albumName }
+        if (isOnline) emptyList() else allSongs.filter { it.album == albumName }.sortedByAlbumTrackOrder()
     }
     val onlineTracks = deezerAlbum?.tracks.orEmpty()
     val artworkUri = remember(albumSongs, isOnline) {
@@ -555,7 +556,7 @@ private fun AlbumTrackRow(
                     AnimatedEqualizerBars(isPlaying = isPlaying)
                 } else {
                     Text(
-                        text = "${index + 1}",
+                        text = "${song.trackNumber ?: (index + 1)}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NomaOutline

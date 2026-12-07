@@ -105,6 +105,12 @@ private val activePalette: NomaColorPalette
         NomaThemeMode.AMOLED -> AmoledNomaPalette
     }
 
+private val lyricsActivePalette: NomaColorPalette
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.AMOLED -> AmoledNomaPalette
+        NomaThemeMode.DARK, NomaThemeMode.LIGHT -> DarkNomaPalette
+    }
+
 val NomaBackground: Color get() = activePalette.background
 val NomaSurface: Color get() = activePalette.surface
 val NomaSurfaceLowest: Color get() = activePalette.surfaceLowest
@@ -122,6 +128,50 @@ val NomaOnSurfaceVariant: Color get() = activePalette.onSurfaceVariant
 val NomaTertiary: Color get() = activePalette.tertiary
 val NomaOutline: Color get() = activePalette.outline
 val NomaOutlineVariant: Color get() = activePalette.outlineVariant
+
+// Player Lyrics overlay tokens (always dark/AMOLED even when app is in Light mode)
+val NomaLyricsBackground: Color get() = lyricsActivePalette.background
+val NomaLyricsSurface: Color get() = lyricsActivePalette.surfaceContainer
+val NomaLyricsOnSurface: Color get() = lyricsActivePalette.onSurface
+val NomaLyricsOnSurfaceVariant: Color get() = lyricsActivePalette.onSurfaceVariant
+val NomaLyricsOutlineVariant: Color get() = lyricsActivePalette.outlineVariant
+
+// Theme selector preview swatches & semantic status tokens
+val NomaLightSwatch = LightNomaPalette.background
+val NomaLightSwatchBorder = LightNomaPalette.outlineVariant
+val NomaDarkSwatch = DarkNomaPalette.background
+val NomaDarkSwatchBorder = DarkNomaPalette.outlineVariant
+val NomaAmoledSwatch = AmoledNomaPalette.background
+val NomaAmoledSwatchBorder = AmoledNomaPalette.outlineVariant
+val NomaDestructive = Color(0xFFE53935)
+
+// Parametric Equalizer 10-band node & curve accent palette
+val NomaEqBandColors: List<Color> = listOf(
+    Color(0xFFE06C5A), // Band 1: Warm Coral
+    Color(0xFFD99B38), // Band 2: Amber Gold
+    Color(0xFF7CB368), // Band 3: Sage Leaf
+    Color(0xFF45A894), // Band 4: Seafoam Teal
+    Color(0xFF4A9AD4), // Band 5: Cerulean Sky
+    Color(0xFF6B7FD7), // Band 6: Indigo Periwinkle
+    Color(0xFF9B72CF), // Band 7: Soft Violet
+    Color(0xFFCC6B9E), // Band 8: Muted Rose
+    Color(0xFF5AB8B8), // Band 9: Glacier Cyan
+    Color(0xFFC98659)  // Band 10: Burnished Copper
+)
+val NomaEqRtaFillTop: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color(0xFF3E6B5C).copy(alpha = 0.26f)
+    } else {
+        Color(0xFF7AB8A2).copy(alpha = 0.24f)
+    }
+val NomaEqRtaStroke: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color(0xFF2F5E4E).copy(alpha = 0.62f)
+    } else {
+        Color(0xFF8CD4BA).copy(alpha = 0.65f)
+    }
+val NomaEqRtaPreStroke: Color
+    get() = activePalette.outline.copy(alpha = 0.48f)
 
 val primaryLight = Color(0xFF5C5C5C)
 val primaryContainerLight = Color(0xFF747474)

@@ -37,4 +37,7 @@ sealed interface NomaScreen : NavKey {
 
     @Serializable
     data class QueueMaker(val startInBuilder: Boolean = false) : NomaScreen
+
+    @Serializable
+    data object Equalizer : NomaScreen
 }

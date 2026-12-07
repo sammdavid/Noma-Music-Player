@@ -51,6 +51,7 @@ import com.example.noma.ui.collection.ArtistScreen
 import com.example.noma.ui.collection.PlaylistScreen
 import com.example.noma.ui.components.NomaBottomBar
 import com.example.noma.ui.components.NomaTopHeader
+import com.example.noma.ui.equalizer.EqualizerScreen
 import com.example.noma.ui.home.HomeScreen
 import com.example.noma.ui.library.LibraryScreen
 import com.example.noma.ui.metadata.MetadataUtilityScreen
@@ -67,7 +68,7 @@ private fun tabOrder(screen: NomaScreen): Int = when (screen) {
     NomaScreen.Search -> 1
     NomaScreen.Library -> 2
     NomaScreen.Profile, NomaScreen.Settings -> 3
-    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker -> 4
+    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer -> 4
     NomaScreen.NowPlaying -> 5
 }
 
@@ -156,7 +157,7 @@ fun MainNavigation(
             is NomaScreen.NowPlaying -> {
                 isNowPlayingOpen = true
             }
-            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker -> {
+            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer -> {
                 lastDetailScreen = screen
                 if (detailStack.lastOrNull() != screen) {
                     detailStack.add(screen)
@@ -365,6 +366,12 @@ fun MainNavigation(
                             startInBuilder = detail.startInBuilder,
                             onBack = { popDetailScreen() },
                             onOpenNowPlaying = { isNowPlayingOpen = true }
+                        )
+                    }
+                    is NomaScreen.Equalizer -> {
+                        EqualizerScreen(
+                            playerViewModel = playerViewModel,
+                            onBack = { popDetailScreen() }
                         )
                     }
                     else -> Unit

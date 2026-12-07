@@ -356,9 +356,38 @@ fun AudioOutputBottomSheet(
                             color = if (device.isActive) NomaOnSurface else NomaOutlineVariant.copy(alpha = 0.35f),
                             shape = RoundedCornerShape(16.dp)
                         )
-                        .clickable(enabled = device.isAvailable && device.kind != OutputDeviceKind.PC) {
-                            onDismiss()
-                            openAudioOutputSwitcher(context)
+                        .clickable(enabled = device.isAvailable || device.kind == OutputDeviceKind.PC) {
+                            when {
+                                device.kind == OutputDeviceKind.PC -> {
+                                    if (companionState.isRunning && companionState.connectedClients.isNotEmpty()) {
+                                        if (!companionState.isRoutingToPc) {
+                                            CompanionBridge.requestRouteToPc(true)
+                                        }
+                                        onDismiss()
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (companionState.isRunning) {
+                                                "Pair Noma Desktop first (PIN ${companionState.pairingPin})"
+                                            } else {
+                                                "Turn on Profile → PC Connect first"
+                                            },
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                companionState.isRoutingToPc -> {
+                                    CompanionBridge.requestRouteToPc(false)
+                                    onDismiss()
+                                    if (device.kind != OutputDeviceKind.PHONE) {
+                                        openAudioOutputSwitcher(context)
+                                    }
+                                }
+                                else -> {
+                                    onDismiss()
+                                    openAudioOutputSwitcher(context)
+                                }
+                            }
                         }
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -433,7 +462,12 @@ private fun queryOutputDevices(
                 (it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
     }
 
+    val routingToPc = companionState.isRoutingToPc &&
+        companionState.isRunning &&
+        companionState.connectedClients.isNotEmpty()
+
     val activeKind = when {
+        routingToPc -> OutputDeviceKind.PC
         hasBluetooth -> OutputDeviceKind.BLUETOOTH
         hasWiredHeadphones -> OutputDeviceKind.HEADPHONES
         else -> OutputDeviceKind.PHONE
@@ -465,12 +499,16 @@ private fun queryOutputDevices(
             kind = OutputDeviceKind.PC,
             title = "PC",
             icon = Icons.Default.Computer,
-            isAvailable = companionState.isRunning,
-            isActive = companionState.isRunning && companionState.connectedClients.isNotEmpty(),
+            isAvailable = companionState.isRunning && companionState.connectedClients.isNotEmpty(),
+            isActive = activeKind == OutputDeviceKind.PC,
             subtitleOverride = when {
+                routingToPc -> {
+                    val pc = companionState.connectedClients.first().name
+                    "Playing on $pc"
+                }
                 companionState.isRunning && companionState.connectedClients.isNotEmpty() -> {
                     val pc = companionState.connectedClients.first().name
-                    "Connected · $pc"
+                    "Tap to play on $pc"
                 }
                 companionState.isRunning -> {
                     val addr = companionState.serverUrl ?: "Port ${companionState.port}"

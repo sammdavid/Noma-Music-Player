@@ -70,8 +70,11 @@ class CompanionServerService : Service() {
             ACTION_REVOKE_CLIENTS -> {
                 val newPin = httpServer?.revokeAllClients()
                 if (newPin != null) {
+                    if (CompanionBridge.state.value.isRoutingToPc) {
+                        CompanionBridge.requestRouteToPc(false)
+                    }
                     CompanionBridge.updateState {
-                        it.copy(pairingPin = newPin, connectedClients = emptyList())
+                        it.copy(pairingPin = newPin, connectedClients = emptyList(), isRoutingToPc = false)
                     }
                     refreshNotification()
                 }
@@ -289,6 +292,9 @@ class CompanionServerService : Service() {
     }
 
     override fun onDestroy() {
+        if (CompanionBridge.state.value.isRoutingToPc) {
+            CompanionBridge.requestRouteToPc(false)
+        }
         unregisterNsdService()
         httpServer?.stop()
         httpServer = null
@@ -298,7 +304,8 @@ class CompanionServerService : Service() {
                 isRunning = false,
                 isStarting = false,
                 pairingPin = "",
-                connectedClients = emptyList()
+                connectedClients = emptyList(),
+                isRoutingToPc = false
             )
         }
         super.onDestroy()

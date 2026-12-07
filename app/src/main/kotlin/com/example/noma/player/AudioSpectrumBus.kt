@@ -26,7 +26,7 @@ object AudioSpectrumBus {
         private set
 
     val hasActiveObservers: Boolean
-        get() = observerCount.get() > 0
+        get() = observerCount.get() > 0 || _bands.subscriptionCount.value > 0
 
     fun registerObserver() {
         observerCount.incrementAndGet()

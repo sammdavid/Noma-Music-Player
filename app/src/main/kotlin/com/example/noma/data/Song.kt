@@ -17,6 +17,7 @@ data class Song(
     val year: Int? = null,
     val sizeBytes: Long? = null,
     val trackNumber: Int? = null,
+    val discNumber: Int? = null,
     val albumArtist: String? = null,
 )
 
@@ -27,3 +28,15 @@ fun Song.formattedDuration(): String {
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
 }
+
+/**
+ * Sorts tracks within an album in canonical release order:
+ * disc number -> track number -> alphabetical title fallback for untagged tracks.
+ */
+fun List<Song>.sortedByAlbumTrackOrder(): List<Song> = sortedWith(
+    compareBy<Song>(
+        { if (it.trackNumber != null) (it.discNumber ?: 1) else Int.MAX_VALUE },
+        { it.trackNumber ?: Int.MAX_VALUE },
+        { it.title.lowercase() }
+    )
+)

@@ -100,6 +100,7 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.ArtistImageRepository
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.data.splitArtistNames
 import kotlinx.coroutines.launch
 import com.example.noma.player.PlayerViewModel
@@ -331,7 +332,7 @@ fun LibraryScreen(
                 compareByDescending<Map.Entry<String, List<Song>>> { albumRecency[it.key] ?: 0L }
                     .thenBy { it.key.lowercase() }
             )
-            .map { it.key to it.value }
+            .map { it.key to it.value.sortedByAlbumTrackOrder() }
     }
 
     val artistsList = remember(codecAndGenreSongs, searchQuery) {

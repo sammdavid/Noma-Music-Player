@@ -74,6 +74,7 @@ import com.example.noma.data.formattedDuration
 import com.example.noma.data.isAlbumCreatedByArtist
 import com.example.noma.data.primaryArtistNames
 import com.example.noma.data.songCreditsArtist
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.data.splitArtistNames
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
@@ -194,10 +195,7 @@ fun ArtistScreen(
             }
             if (!artistAppearsInAlbum) return@forEach
 
-            val sortedAlbumSongs = albumSongs.sortedWith(
-                compareBy<Song> { it.trackNumber ?: Int.MAX_VALUE }
-                    .thenBy { it.title.lowercase() }
-            )
+            val sortedAlbumSongs = albumSongs.sortedByAlbumTrackOrder()
 
             if (isAlbumCreatedByArtist(sortedAlbumSongs, artistName)) {
                 val trackCount = sortedAlbumSongs.size

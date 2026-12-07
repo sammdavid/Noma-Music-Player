@@ -11,11 +11,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -47,6 +49,7 @@ import java.util.concurrent.ConcurrentHashMap
 class CompanionHttpServer(
     private val dataSource: CompanionDataSource,
     private val preferredPort: Int = CompanionServerState.DEFAULT_PORT,
+    private val remoteBus: RemoteCommandBus = CompanionBridge.remoteBus,
     private val onClientsChanged: (List<CompanionClient>) -> Unit = {}
 ) {
     private val secureRandom = SecureRandom()
@@ -95,6 +98,7 @@ class CompanionHttpServer(
     }
 
     fun stop() {
+        remoteBus.wakeAll()
         acceptJob?.cancel()
         acceptJob = null
         runCatching { serverSocket?.close() }
@@ -374,11 +378,96 @@ class CompanionHttpServer(
                 handleUpload(request, input, output, keepAlive)
             }
 
+            method == "GET" && path == "/api/remote/poll" -> {
+                handleRemotePoll(request, output, keepAlive)
+            }
+
+            method == "POST" && path == "/api/remote/state" -> {
+                handleRemoteState(request, input, output, keepAlive)
+            }
+
             else -> {
                 writeJsonError(output, 404, "Not Found", "Unknown endpoint: $path", keepAlive)
                 true
             }
         }
+    }
+
+    private fun handleRemotePoll(
+        request: HttpRequestHead,
+        output: OutputStream,
+        keepAlive: Boolean
+    ): Boolean {
+        val isInit = request.queryParams["init"] == "1"
+        val timeoutMs = request.queryParams["timeoutMs"]?.toLongOrNull()?.coerceIn(0L, 15_000L) ?: 10_000L
+        val (latestSeq, cmd) = if (isInit) {
+            remoteBus.initialPoll()
+        } else {
+            val afterSeq = request.queryParams["after"]?.toLongOrNull() ?: 0L
+            remoteBus.awaitAfter(afterSeq, timeoutMs)
+        }
+
+        val json = buildJsonObject {
+            put("latestSeq", latestSeq)
+            put("isRoutingToPc", remoteBus.isRoutingToPc)
+            if (cmd == null) {
+                put("command", JsonNull)
+            } else {
+                put(
+                    "command",
+                    buildJsonObject {
+                        put("seq", cmd.seq)
+                        put("action", cmd.action)
+                        put(
+                            "songIds",
+                            buildJsonArray {
+                                cmd.songIds.forEach { add(it) }
+                            }
+                        )
+                        put("startIndex", cmd.startIndex)
+                        put("positionMs", cmd.positionMs)
+                        if (cmd.shuffle != null) put("shuffle", cmd.shuffle) else put("shuffle", JsonNull)
+                        if (cmd.repeatMode != null) put("repeatMode", cmd.repeatMode) else put("repeatMode", JsonNull)
+                    }
+                )
+            }
+        }
+        writeJsonResponse(output, 200, "OK", json, keepAlive)
+        return true
+    }
+
+    private fun handleRemoteState(
+        request: HttpRequestHead,
+        input: InputStream,
+        output: OutputStream,
+        keepAlive: Boolean
+    ): Boolean {
+        val contentLength = request.contentLength
+        if (contentLength <= 0L || contentLength > 32 * 1024) {
+            writeJsonError(output, 400, "Bad Request", "Expected JSON state body", keepAlive = false)
+            return false
+        }
+        val bodyBytes = readExactBytes(input, contentLength.toInt())
+        val payload = runCatching {
+            Json.parseToJsonElement(String(bodyBytes, Charsets.UTF_8)).jsonObject
+        }.getOrNull()
+        if (payload == null) {
+            writeJsonError(output, 400, "Bad Request", "Malformed JSON body", keepAlive)
+            return true
+        }
+
+        val report = RemotePlaybackReport(
+            active = payload["active"]?.jsonPrimitive?.booleanOrNull ?: true,
+            currentSongId = payload["currentSongId"]?.jsonPrimitive?.longOrNull,
+            isPlaying = payload["isPlaying"]?.jsonPrimitive?.booleanOrNull ?: false,
+            positionMs = payload["positionMs"]?.jsonPrimitive?.longOrNull ?: 0L,
+            durationMs = payload["durationMs"]?.jsonPrimitive?.longOrNull ?: 0L,
+            shuffle = payload["shuffle"]?.jsonPrimitive?.booleanOrNull ?: false,
+            repeatMode = payload["repeatMode"]?.jsonPrimitive?.contentOrNull ?: "off"
+        )
+        remoteBus.reportState(report)
+        writeJsonResponse(output, 200, "OK", buildJsonObject { put("status", "ok") }, keepAlive)
+        return true
     }
 
     private fun handlePair(

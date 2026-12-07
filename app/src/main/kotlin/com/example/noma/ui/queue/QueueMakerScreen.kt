@@ -83,6 +83,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.data.splitArtistNames
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AnimatedEqualizerBars
@@ -187,7 +188,7 @@ fun QueueMakerScreen(
             .entries
             .sortedBy { it.key.lowercase() }
             .map { (name, tracks) ->
-                val ordered = tracks.sortedWith(compareBy<Song> { it.trackNumber ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
+                val ordered = tracks.sortedByAlbumTrackOrder()
                 Triple(name, ordered.first().artist, ordered)
             }
     }

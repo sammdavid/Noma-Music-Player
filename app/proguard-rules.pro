@@ -10,9 +10,11 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class com.example.noma.NomaScreen** { *; }
+-keep,includedescriptorclasses class com.example.noma.audio.eq.** { *; }
 
 # Keep TagLib JNI classes & native callbacks
 -keep class io.github.kyant0.taglib.** { *; }
+-keep class com.kyant.taglib.** { *; }
 -keepclassmembers class * {
     native <methods>;
 }

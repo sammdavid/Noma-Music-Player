@@ -177,11 +177,16 @@ class MusicRepository(private val context: Context) {
                         val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) {
                             cursor.getLong(sizeCol).takeIf { it > 0L }
                         } else null
-                        val trackNumber = if (trackCol >= 0 && !cursor.isNull(trackCol)) {
-                            val raw = cursor.getInt(trackCol)
+                        val rawTrack = if (trackCol >= 0 && !cursor.isNull(trackCol)) {
+                            cursor.getInt(trackCol).takeIf { it > 0 }
+                        } else null
+                        val discNumber = rawTrack?.let { raw ->
+                            if (raw >= 1000) (raw / 1000).takeIf { it > 0 } else null
+                        }
+                        val trackNumber = rawTrack?.let { raw ->
                             val normalized = if (raw >= 1000) raw % 1000 else raw
                             normalized.takeIf { it > 0 }
-                        } else null
+                        }
 
                         val contentUri = ContentUris.withAppendedId(
                             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
@@ -206,6 +211,7 @@ class MusicRepository(private val context: Context) {
                                 year = year,
                                 sizeBytes = sizeBytes,
                                 trackNumber = trackNumber,
+                                discNumber = discNumber,
                                 albumArtist = albumArtist,
                             )
                         )

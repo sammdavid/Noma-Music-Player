@@ -23,6 +23,7 @@ data class CompanionServerState(
     val localIpAddress: String? = null,
     val pairingPin: String = "",
     val connectedClients: List<CompanionClient> = emptyList(),
+    val isRoutingToPc: Boolean = false,
     val tracksUploaded: Int = 0,
     val errorMessage: String? = null
 ) {
@@ -32,6 +33,104 @@ data class CompanionServerState(
     companion object {
         const val DEFAULT_PORT = 8765
         const val PROTOCOL_VERSION = 1
+    }
+}
+
+data class RemoteDesktopCommand(
+    val seq: Long,
+    val action: String,
+    val songIds: List<Long> = emptyList(),
+    val startIndex: Int = 0,
+    val positionMs: Long = 0L,
+    val shuffle: Boolean? = null,
+    val repeatMode: String? = null
+)
+
+data class RemotePlaybackReport(
+    val active: Boolean,
+    val currentSongId: Long?,
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val shuffle: Boolean,
+    val repeatMode: String
+)
+
+/**
+ * Thread-safe zero-CPU long-poll bus for phone -> PC Spotify Connect–style handoff
+ * and remote control, plus PC -> phone live playback state sync.
+ */
+class RemoteCommandBus {
+    private val lock = Object()
+    private var seqCounter: Long = 0L
+    private var latestCommand: RemoteDesktopCommand? = null
+
+    @Volatile
+    var isRoutingToPc: Boolean = false
+
+    @Volatile
+    var onDesktopStateReported: ((RemotePlaybackReport) -> Unit)? = null
+
+    fun enqueue(
+        action: String,
+        songIds: List<Long> = emptyList(),
+        startIndex: Int = 0,
+        positionMs: Long = 0L,
+        shuffle: Boolean? = null,
+        repeatMode: String? = null
+    ): RemoteDesktopCommand {
+        synchronized(lock) {
+            seqCounter += 1L
+            val cmd = RemoteDesktopCommand(
+                seq = seqCounter,
+                action = action,
+                songIds = songIds,
+                startIndex = startIndex,
+                positionMs = positionMs,
+                shuffle = shuffle,
+                repeatMode = repeatMode
+            )
+            latestCommand = cmd
+            lock.notifyAll()
+            return cmd
+        }
+    }
+
+    fun initialPoll(): Pair<Long, RemoteDesktopCommand?> {
+        synchronized(lock) {
+            val pendingHandoff = latestCommand?.takeIf {
+                isRoutingToPc && it.action == "handoff_queue"
+            }
+            return seqCounter to pendingHandoff
+        }
+    }
+
+    fun awaitAfter(afterSeq: Long, timeoutMs: Long): Pair<Long, RemoteDesktopCommand?> {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        synchronized(lock) {
+            while (seqCounter <= afterSeq) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                try {
+                    lock.wait(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+            val cmd = latestCommand?.takeIf { it.seq > afterSeq }
+            return seqCounter to cmd
+        }
+    }
+
+    fun wakeAll() {
+        synchronized(lock) {
+            lock.notifyAll()
+        }
+    }
+
+    fun reportState(report: RemotePlaybackReport) {
+        onDesktopStateReported?.invoke(report)
     }
 }
 
@@ -113,12 +212,26 @@ object CompanionBridge {
     private val _state = MutableStateFlow(CompanionServerState())
     val state: StateFlow<CompanionServerState> = _state.asStateFlow()
 
+    val remoteBus = RemoteCommandBus()
+
     private val rawSongsRef = AtomicReference<List<Song>>(emptyList())
     private val rawPlaylistsRef = AtomicReference<List<UserPlaylist>>(emptyList())
     private val snapshotRef = AtomicReference(CompanionLibrarySnapshot())
 
     @Volatile
     var onLibraryMutated: (() -> Unit)? = null
+
+    @Volatile
+    var onRequestRouteToPc: ((Boolean) -> Unit)? = null
+
+    fun requestRouteToPc(enable: Boolean) {
+        onRequestRouteToPc?.invoke(enable)
+    }
+
+    fun setRoutingToPc(routing: Boolean) {
+        remoteBus.isRoutingToPc = routing
+        updateState { it.copy(isRoutingToPc = routing) }
+    }
 
     fun updateLibrary(
         songs: List<Song>,
