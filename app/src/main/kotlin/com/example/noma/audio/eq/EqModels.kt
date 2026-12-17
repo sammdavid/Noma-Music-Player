@@ -52,6 +52,22 @@ data class EqBand(
         },
         q = q.takeIf { it.isFinite() }?.coerceIn(EqConstants.MIN_Q, EqConstants.MAX_Q) ?: 1.0f
     )
+
+    /**
+     * Sanitizes a stored preset band while preserving legacy ±18 dB values on load so
+     * existing user presets are never silently rewritten until edited or applied.
+     */
+    fun sanitizedForPresetStorage(): EqBand = copy(
+        id = id.coerceIn(1, EqConstants.MAX_BANDS),
+        freqHz = freqHz.takeIf { it.isFinite() }?.coerceIn(EqConstants.MIN_FREQ_HZ, EqConstants.MAX_FREQ_HZ) ?: 1000f,
+        gainDb = if (type.usesGain) {
+            gainDb.takeIf { it.isFinite() }
+                ?.coerceIn(EqConstants.LEGACY_MIN_GAIN_DB, EqConstants.LEGACY_MAX_GAIN_DB) ?: 0f
+        } else {
+            0f
+        },
+        q = q.takeIf { it.isFinite() }?.coerceIn(EqConstants.MIN_Q, EqConstants.MAX_Q) ?: 1.0f
+    )
 }
 
 @Serializable
@@ -61,7 +77,8 @@ data class EqPreset(
     val bands: List<EqBand>,
     val preampAuto: Boolean = true,
     val preampManualDb: Float = 0f,
-    val mode: EqMode = EqMode.PARAMETRIC
+    val mode: EqMode = EqMode.PARAMETRIC,
+    val geqCompensated: Boolean = true
 )
 
 @Serializable
@@ -73,10 +90,23 @@ data class EqSettings(
     val preampAuto: Boolean = true,
     val preampManualDb: Float = 0f,
     val rtaMode: RtaMode = RtaMode.POST,
-    val activePresetId: String? = EqConstants.PRESET_FLAT_ID
+    val activePresetId: String? = EqConstants.PRESET_FLAT_ID,
+    val geqCompensated: Boolean = true
 ) {
     val activeBands: List<EqBand>
         get() = if (mode == EqMode.GRAPHIC) geqBands else bands
+
+    /**
+     * Bands actually fed to the DSP and curve renderer. For compensated Graphic EQ, this
+     * returns the interaction-compensated per-band gains so each fader's center frequency
+     * hits its exact slider value.
+     */
+    fun effectiveBands(sampleRateHz: Int = 48_000): List<EqBand> =
+        if (mode == EqMode.GRAPHIC && geqCompensated) {
+            GeqCompensator.solveCompensatedBands(geqBands, sampleRateHz)
+        } else {
+            activeBands
+        }
 
     val activeBandCount: Int
         get() = activeBands.count { it.isEffectivelyActive }
@@ -119,6 +149,9 @@ object EqConstants {
 
     const val MIN_GAIN_DB = -15f
     const val MAX_GAIN_DB = 15f
+
+    const val LEGACY_MIN_GAIN_DB = -18f
+    const val LEGACY_MAX_GAIN_DB = 18f
 
     const val MIN_Q = 0.1f
     const val MAX_Q = 18.0f

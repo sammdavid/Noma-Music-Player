@@ -17,9 +17,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 4096-point Hann-windowed Real-Time Analyzer [TeeAudioProcessor.AudioBufferSink] producing
- * 256 logarithmically spaced spectrum points (20 Hz – 20 kHz) in dBFS with attack/release
- * smoothing, optional pink-noise visual tilt centered at 1 kHz, and peak-hold decay.
+ * Dual-resolution Hann-windowed Real-Time Analyzer [TeeAudioProcessor.AudioBufferSink]
+ * producing 256 logarithmically spaced spectrum points (20 Hz – 20 kHz) in dBFS.
+ *
+ * - An 8192-point FFT (~5.9 Hz bins @ 48 kHz) resolves the low end,
+ * - a 4096-point FFT (~11.7 Hz bins) covers mid/high frequencies,
+ * - the two are blended across [BLEND_START_HZ]..[BLEND_END_HZ].
+ *
+ * Output is the raw per-buffer target with an optional pink-noise visual tilt centered at
+ * 1 kHz. Temporal smoothing and peak-hold are done per display frame in the UI.
  */
 @OptIn(UnstableApi::class)
 class RtaAnalyzer(
@@ -34,51 +40,20 @@ class RtaAnalyzer(
     private var channelCount = 2
     private var encoding = C.ENCODING_PCM_16BIT
 
-    private val fftSize = 4096
-    private val halfFft = fftSize / 2
     private val pointCount = RtaBus.POINT_COUNT
 
-    private val sampleRing = FloatArray(fftSize)
+    private val lowBank = FftBank(LOW_FFT_SIZE)
+    private val highBank = FftBank(HIGH_FFT_SIZE)
+
+    private val sampleRing = FloatArray(LOW_FFT_SIZE)
     private var ringIndex = 0
     private var samplesAccumulated = 0
     private var wasActive = false
-    private var hasInitializedSmoothing = false
 
-    private val hannWindow = FloatArray(fftSize) { i ->
-        (0.5 * (1.0 - cos(2.0 * PI * i / (fftSize - 1)))).toFloat()
-    }
-    private val bitReversedIndices = IntArray(fftSize).apply {
-        val bits = Integer.numberOfTrailingZeros(fftSize)
-        for (i in 0 until fftSize) {
-            this[i] = Integer.reverse(i) ushr (32 - bits)
-        }
-    }
-    private val stageCount = Integer.numberOfTrailingZeros(fftSize)
-    private val stageWLenRe = FloatArray(stageCount).apply {
-        for (s in 0 until stageCount) {
-            val len = 1 shl (s + 1)
-            this[s] = cos(-2.0 * PI / len).toFloat()
-        }
-    }
-    private val stageWLenIm = FloatArray(stageCount).apply {
-        for (s in 0 until stageCount) {
-            val len = 1 shl (s + 1)
-            this[s] = sin(-2.0 * PI / len).toFloat()
-        }
-    }
-
-    private val real = FloatArray(fftSize)
-    private val imag = FloatArray(fftSize)
-    private val magnitudes = FloatArray(halfFft)
-
-    private val binCenters = FloatArray(pointCount)
-    private val binStarts = IntArray(pointCount)
-    private val binEnds = IntArray(pointCount)
+    private val pointWeightLow = FloatArray(pointCount)
     private val pointTiltDb = FloatArray(pointCount)
 
-    private val smoothedDb = FloatArray(pointCount) { RtaBus.MIN_DB }
-    private val peakHoldDb = FloatArray(pointCount) { RtaBus.MIN_DB }
-    private val peakHoldAge = IntArray(pointCount)
+    private val outDb = FloatArray(pointCount) { RtaBus.MIN_DB }
 
     private var lastEmitMs = -1_000L
 
@@ -98,10 +73,7 @@ class RtaAnalyzer(
         ringIndex = 0
         samplesAccumulated = 0
         sampleRing.fill(0f)
-        smoothedDb.fill(RtaBus.MIN_DB)
-        peakHoldDb.fill(RtaBus.MIN_DB)
-        peakHoldAge.fill(0)
-        hasInitializedSmoothing = false
+        outDb.fill(RtaBus.MIN_DB)
     }
 
     override fun handleBuffer(buffer: ByteBuffer) {
@@ -181,7 +153,7 @@ class RtaAnalyzer(
         }
 
         val now = clockMs()
-        if (samplesAccumulated >= fftSize / 2 && now - lastEmitMs >= emitIntervalMs) {
+        if (samplesAccumulated >= HIGH_FFT_SIZE / 2 && now - lastEmitMs >= emitIntervalMs) {
             lastEmitMs = now
             computeAndEmit()
         }
@@ -189,79 +161,26 @@ class RtaAnalyzer(
 
     private fun pushSample(sample: Float) {
         sampleRing[ringIndex] = if (sample.isFinite()) sample else 0f
-        ringIndex = (ringIndex + 1) and (fftSize - 1)
-        if (samplesAccumulated < fftSize) samplesAccumulated++
+        ringIndex = (ringIndex + 1) and (LOW_FFT_SIZE - 1)
+        if (samplesAccumulated < LOW_FFT_SIZE) samplesAccumulated++
     }
 
     private fun computeAndEmit() {
-        for (i in 0 until fftSize) {
-            val idx = (ringIndex + i) and (fftSize - 1)
-            val rev = bitReversedIndices[i]
-            real[rev] = sampleRing[idx] * hannWindow[i]
-            imag[rev] = 0f
-        }
-
-        fftInPlace(real, imag)
-
-        // Hann window coherent gain is 0.5, so 4 / fftSize normalizes a 1.0 peak sine to 0 dBFS
-        val scale = 4f / fftSize.toFloat()
-        for (k in 0 until halfFft) {
-            val re = real[k]
-            val im = imag[k]
-            magnitudes[k] = sqrt(re * re + im * im) * scale
-        }
-
-        val attack = 0.34f
-        val release = 0.14f
-        val holdFrames = 36
-        val peakDecayPerFrame = 0.40f
+        // Skip the long FFT only if no point needs it (never in practice for 20 Hz+ points).
+        lowBank.analyze(sampleRing, ringIndex)
+        highBank.analyze(sampleRing, ringIndex)
 
         for (p in 0 until pointCount) {
-            val start = binStarts[p]
-            val end = binEnds[p]
-            val mag = if (start >= end) {
-                val center = binCenters[p]
-                val lo = center.toInt().coerceIn(1, halfFft - 2)
-                val frac = (center - lo).coerceIn(0f, 1f)
-                magnitudes[lo] * (1f - frac) + magnitudes[lo + 1] * frac
-            } else {
-                var maxMag = 0f
-                var sumSq = 0f
-                val span = (end - start + 1).coerceAtLeast(1)
-                for (k in start..end) {
-                    val m = magnitudes[k]
-                    if (m > maxMag) maxMag = m
-                    sumSq += m * m
-                }
-                val rms = sqrt(sumSq / span)
-                maxMag * 0.65f + rms * 0.35f
+            val wLow = pointWeightLow[p]
+            val mag = when {
+                wLow >= 1f -> lowBank.pointMagnitude(p)
+                wLow <= 0f -> highBank.pointMagnitude(p)
+                else -> lowBank.pointMagnitude(p) * wLow + highBank.pointMagnitude(p) * (1f - wLow)
             }
-
             val rawDb = 20f * log10(mag.coerceAtLeast(1e-6f)) + pointTiltDb[p]
-            val clampedDb = rawDb.coerceIn(RtaBus.MIN_DB, RtaBus.MAX_DB)
-
-            val prev = smoothedDb[p]
-            val next = if (!hasInitializedSmoothing) {
-                clampedDb
-            } else if (clampedDb >= prev) {
-                prev + (clampedDb - prev) * attack
-            } else {
-                prev + (clampedDb - prev) * release
-            }
-            smoothedDb[p] = next
-
-            if (next >= peakHoldDb[p]) {
-                peakHoldDb[p] = next
-                peakHoldAge[p] = 0
-            } else {
-                peakHoldAge[p]++
-                if (peakHoldAge[p] > holdFrames) {
-                    peakHoldDb[p] = (peakHoldDb[p] - peakDecayPerFrame).coerceAtLeast(next)
-                }
-            }
+            outDb[p] = rawDb.coerceIn(RtaBus.MIN_DB, RtaBus.MAX_DB)
         }
-        hasInitializedSmoothing = true
-        onPublish(smoothedDb, peakHoldDb)
+        onPublish(outDb, outDb)
     }
 
     private fun recomputeLogBins(sr: Int) {
@@ -271,57 +190,154 @@ class RtaAnalyzer(
         val ratio = maxF / minF
         val invLn2 = 1.0 / ln(2.0)
 
+        lowBank.configurePoints(pointCount, minF, ratio, nyquist)
+        highBank.configurePoints(pointCount, minF, ratio, nyquist)
+
         for (p in 0 until pointCount) {
             val tMid = p.toDouble() / (pointCount - 1).toDouble()
-            val tLow = ((p - 0.5).coerceAtLeast(0.0)) / (pointCount - 1).toDouble()
-            val tHigh = ((p + 0.5).coerceAtMost((pointCount - 1).toDouble())) / (pointCount - 1).toDouble()
-
             val fMid = minF * ratio.pow(tMid)
-            val fLow = minF * ratio.pow(tLow)
-            val fHigh = minF * ratio.pow(tHigh)
 
-            val clampedMid = fMid.coerceAtMost(nyquist * 0.99)
-            binCenters[p] = ((clampedMid / nyquist) * halfFft).toFloat().coerceIn(1f, (halfFft - 2).toFloat())
-            val bLo = ((fLow / nyquist) * halfFft).toInt().coerceIn(1, halfFft - 1)
-            val bHi = ((fHigh / nyquist) * halfFft).toInt().coerceIn(bLo, halfFft - 1)
-            binStarts[p] = bLo
-            binEnds[p] = bHi
+            pointWeightLow[p] = when {
+                fMid <= BLEND_START_HZ -> 1f
+                fMid >= BLEND_END_HZ -> 0f
+                else -> (1.0 - (fMid - BLEND_START_HZ) / (BLEND_END_HZ - BLEND_START_HZ)).toFloat()
+            }
 
             val octavesFrom1k = ln(fMid / 1000.0) * invLn2
             pointTiltDb[p] = (octavesFrom1k * tiltDbPerOctave).toFloat()
         }
     }
 
-    private fun fftInPlace(re: FloatArray, im: FloatArray) {
-        val n = re.size
-        for (s in 0 until stageCount) {
-            val len = 1 shl (s + 1)
-            val halfLen = len shr 1
-            val wLenRe = stageWLenRe[s]
-            val wLenIm = stageWLenIm[s]
+    /** One Hann-windowed FFT resolution with its per-point log-frequency bin mapping. */
+    private class FftBank(val fftSize: Int) {
+        val halfFft = fftSize / 2
+        private val stageCount = Integer.numberOfTrailingZeros(fftSize)
 
-            var i = 0
-            while (i < n) {
-                var wRe = 1f
-                var wIm = 0f
-                for (k in 0 until halfLen) {
-                    val uRe = re[i + k]
-                    val uIm = im[i + k]
-                    val vIdx = i + k + halfLen
-                    val vRe = re[vIdx] * wRe - im[vIdx] * wIm
-                    val vIm = re[vIdx] * wIm + im[vIdx] * wRe
-
-                    re[i + k] = uRe + vRe
-                    im[i + k] = uIm + vIm
-                    re[vIdx] = uRe - vRe
-                    im[vIdx] = uIm - vIm
-
-                    val nextWRe = wRe * wLenRe - wIm * wLenIm
-                    wIm = wRe * wLenIm + wIm * wLenRe
-                    wRe = nextWRe
-                }
-                i += len
+        private val hannWindow = FloatArray(fftSize) { i ->
+            (0.5 * (1.0 - cos(2.0 * PI * i / (fftSize - 1)))).toFloat()
+        }
+        private val bitReversedIndices = IntArray(fftSize).apply {
+            for (i in 0 until fftSize) {
+                this[i] = Integer.reverse(i) ushr (32 - stageCount)
             }
         }
+        private val stageWLenRe = FloatArray(stageCount) { s ->
+            cos(-2.0 * PI / (1 shl (s + 1))).toFloat()
+        }
+        private val stageWLenIm = FloatArray(stageCount) { s ->
+            sin(-2.0 * PI / (1 shl (s + 1))).toFloat()
+        }
+
+        private val real = FloatArray(fftSize)
+        private val imag = FloatArray(fftSize)
+        private val magnitudes = FloatArray(halfFft)
+
+        private var binCenters = FloatArray(0)
+        private var binStarts = IntArray(0)
+        private var binEnds = IntArray(0)
+
+        fun configurePoints(pointCount: Int, minF: Double, ratio: Double, nyquist: Double) {
+            binCenters = FloatArray(pointCount)
+            binStarts = IntArray(pointCount)
+            binEnds = IntArray(pointCount)
+            for (p in 0 until pointCount) {
+                val tMid = p.toDouble() / (pointCount - 1).toDouble()
+                val tLow = ((p - 0.5).coerceAtLeast(0.0)) / (pointCount - 1).toDouble()
+                val tHigh = ((p + 0.5).coerceAtMost((pointCount - 1).toDouble())) / (pointCount - 1).toDouble()
+
+                val fMid = minF * ratio.pow(tMid)
+                val fLow = minF * ratio.pow(tLow)
+                val fHigh = minF * ratio.pow(tHigh)
+
+                val clampedMid = fMid.coerceAtMost(nyquist * 0.99)
+                binCenters[p] = ((clampedMid / nyquist) * halfFft).toFloat().coerceIn(1f, (halfFft - 2).toFloat())
+                val bLo = ((fLow / nyquist) * halfFft).toInt().coerceIn(1, halfFft - 1)
+                val bHi = ((fHigh / nyquist) * halfFft).toInt().coerceIn(bLo, halfFft - 1)
+                binStarts[p] = bLo
+                binEnds[p] = bHi
+            }
+        }
+
+        /** Windows the newest [fftSize] samples of the circular [ring] and computes magnitudes. */
+        fun analyze(ring: FloatArray, ringIndex: Int) {
+            val ringMask = ring.size - 1
+            val offset = ring.size - fftSize
+            for (i in 0 until fftSize) {
+                val idx = (ringIndex + offset + i) and ringMask
+                val rev = bitReversedIndices[i]
+                real[rev] = ring[idx] * hannWindow[i]
+                imag[rev] = 0f
+            }
+            fftInPlace()
+
+            // Hann coherent gain is 0.5, so 4 / fftSize normalizes a 1.0 peak sine to 0 dBFS
+            val scale = 4f / fftSize.toFloat()
+            for (k in 0 until halfFft) {
+                val re = real[k]
+                val im = imag[k]
+                magnitudes[k] = sqrt(re * re + im * im) * scale
+            }
+        }
+
+        fun pointMagnitude(p: Int): Float {
+            val start = binStarts[p]
+            val end = binEnds[p]
+            if (start >= end) {
+                val center = binCenters[p]
+                val lo = center.toInt().coerceIn(1, halfFft - 2)
+                val frac = (center - lo).coerceIn(0f, 1f)
+                return magnitudes[lo] * (1f - frac) + magnitudes[lo + 1] * frac
+            }
+            var maxMag = 0f
+            var sumSq = 0f
+            val span = (end - start + 1).coerceAtLeast(1)
+            for (k in start..end) {
+                val m = magnitudes[k]
+                if (m > maxMag) maxMag = m
+                sumSq += m * m
+            }
+            val rms = sqrt(sumSq / span)
+            return maxMag * 0.65f + rms * 0.35f
+        }
+
+        private fun fftInPlace() {
+            val n = fftSize
+            for (s in 0 until stageCount) {
+                val len = 1 shl (s + 1)
+                val halfLen = len shr 1
+                val wLenRe = stageWLenRe[s]
+                val wLenIm = stageWLenIm[s]
+
+                var i = 0
+                while (i < n) {
+                    var wRe = 1f
+                    var wIm = 0f
+                    for (k in 0 until halfLen) {
+                        val uRe = real[i + k]
+                        val uIm = imag[i + k]
+                        val vIdx = i + k + halfLen
+                        val vRe = real[vIdx] * wRe - imag[vIdx] * wIm
+                        val vIm = real[vIdx] * wIm + imag[vIdx] * wRe
+
+                        real[i + k] = uRe + vRe
+                        imag[i + k] = uIm + vIm
+                        real[vIdx] = uRe - vRe
+                        imag[vIdx] = uIm - vIm
+
+                        val nextWRe = wRe * wLenRe - wIm * wLenIm
+                        wIm = wRe * wLenIm + wIm * wLenRe
+                        wRe = nextWRe
+                    }
+                    i += len
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val LOW_FFT_SIZE = 8192
+        const val HIGH_FFT_SIZE = 4096
+        const val BLEND_START_HZ = 200.0
+        const val BLEND_END_HZ = 400.0
     }
 }

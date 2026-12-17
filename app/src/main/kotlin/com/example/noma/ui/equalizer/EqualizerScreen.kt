@@ -8,9 +8,11 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,15 +23,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,8 +54,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,6 +88,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -94,7 +99,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import com.example.noma.R
 import com.example.noma.audio.eq.EqBand
 import com.example.noma.audio.eq.EqConstants
@@ -163,14 +172,21 @@ fun EqualizerScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // Force landscape orientation while this screen is active and restore on exit
+    // Force landscape orientation & hide top status bar while this screen is active; restore on exit
     DisposableEffect(context) {
         val activity = context.findActivity()
         val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val insetsController = activity?.window?.let { win ->
+            WindowCompat.getInsetsController(win, win.decorView)
+        }
+        insetsController?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.statusBars())
         RtaBus.registerScreenObserver()
         onDispose {
             RtaBus.unregisterScreenObserver()
+            insetsController?.show(WindowInsetsCompat.Type.statusBars())
             activity?.requestedOrientation = previousOrientation
         }
     }
@@ -181,7 +197,6 @@ fun EqualizerScreen(
 
     val settings by (playerViewModel?.eqSettings ?: EqualizerState.settings).collectAsStateWithLifecycle()
     val userPresets by (playerViewModel?.eqUserPresets ?: EqualizerState.userPresets).collectAsStateWithLifecycle()
-    val rtaFrame by RtaBus.frame.collectAsStateWithLifecycle()
     val companionState by CompanionBridge.state.collectAsStateWithLifecycle()
 
     var selectedBandId by remember {
@@ -194,9 +209,18 @@ fun EqualizerScreen(
     }
 
     var undoDeletedBand by remember { mutableStateOf<EqBand?>(null) }
+    var pendingDeleteBand by remember { mutableStateOf<EqBand?>(null) }
     var editingNumericParam by remember { mutableStateOf<EditableBandParam?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var renamingPreset by remember { mutableStateOf<EqPreset?>(null) }
+
+    // Auto-dismiss Undo Band toast after 4 seconds
+    LaunchedEffect(undoDeletedBand) {
+        if (undoDeletedBand != null) {
+            delay(4_000L)
+            undoDeletedBand = null
+        }
+    }
 
     val selectedBand = settings.bands.firstOrNull { it.id == selectedBandId } ?: settings.bands.firstOrNull()
     val sampleRateHz = EqualizerState.currentSampleRateHz
@@ -215,7 +239,9 @@ fun EqualizerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NomaBackground)
-            .safeDrawingPadding()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Shared Top Bar (Both PEQ & GEQ) ──────────────────────────────
@@ -249,50 +275,14 @@ fun EqualizerScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    // Left/Center: Interactive PEQ Graph + RTA + Overlays
-                    Box(
+                    // Left/Center: Graph Header Bar (zero overlap) + Interactive PEQ Graph Canvas
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .background(NomaSurfaceLowest)
                     ) {
-                        PeqGraphCanvas(
-                            settings = settings,
-                            rtaFrame = rtaFrame,
-                            sampleRateHz = sampleRateHz,
-                            selectedBandId = selectedBandId,
-                            typeface = plusJakartaTypeface,
-                            onSelectBand = { selectedBandId = it },
-                            onUpdateBand = { id, transform ->
-                                if (!settings.enabled) EqualizerState.setEnabled(true)
-                                EqualizerState.updateBand(id, transform)
-                            },
-                            onAddBand = { freq, gain ->
-                                val addedId = EqualizerState.addBand(freqHz = freq, gainDb = gain)
-                                if (addedId != null) {
-                                    if (!settings.enabled) EqualizerState.setEnabled(true)
-                                    selectedBandId = addedId
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "Maximum ${EqConstants.MAX_BANDS} bands reached",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            onDeleteBand = { id ->
-                                val removed = EqualizerState.removeBand(id)
-                                if (removed != null) {
-                                    undoDeletedBand = removed
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                } else {
-                                    Toast.makeText(context, "At least 1 band is required", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        )
-
-                        GraphHeaderOverlays(
+                        GraphHeaderBar(
                             eqEnabled = settings.enabled,
                             rtaMode = settings.rtaMode,
                             onToggleEq = { enabled ->
@@ -305,20 +295,49 @@ fun EqualizerScreen(
                             }
                         )
 
-                        val deleted = undoDeletedBand
-                        if (deleted != null) {
-                            UndoBandToast(
-                                band = deleted,
-                                onUndo = {
-                                    EqualizerState.restoreBand(deleted)
-                                    selectedBandId = deleted.id
-                                    undoDeletedBand = null
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            PeqGraphCanvas(
+                                settings = settings,
+                                sampleRateHz = sampleRateHz,
+                                selectedBandId = selectedBandId,
+                                typeface = plusJakartaTypeface,
+                                onSelectBand = { selectedBandId = it },
+                                onUpdateBand = { id, transform ->
+                                    if (!settings.enabled) EqualizerState.setEnabled(true)
+                                    EqualizerState.updateBand(id, transform)
                                 },
-                                onDismiss = { undoDeletedBand = null },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 26.dp)
+                                onRequestDeleteBand = { id ->
+                                    if (settings.bands.size <= 1) {
+                                        Toast.makeText(context, "At least 1 band is required", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val target = settings.bands.firstOrNull { it.id == id }
+                                        if (target != null) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            pendingDeleteBand = target
+                                        }
+                                    }
+                                }
                             )
+
+                            val deleted = undoDeletedBand
+                            if (deleted != null) {
+                                UndoBandToast(
+                                    band = deleted,
+                                    onUndo = {
+                                        EqualizerState.restoreBand(deleted)
+                                        selectedBandId = deleted.id
+                                        undoDeletedBand = null
+                                    },
+                                    onDismiss = { undoDeletedBand = null },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 26.dp)
+                                )
+                            }
                         }
                     }
 
@@ -330,12 +349,11 @@ fun EqualizerScreen(
                             .background(NomaEqHairline)
                     )
 
-                    // Right Column: Band Selector with per-band On/Off switches
+                    // Right Column: Band Selector with per-band On/Off switches (long-press row to delete)
                     PeqBandSelectorColumn(
                         bands = settings.bands,
                         selectedBandId = selectedBandId,
                         canAddBand = settings.bands.size < EqConstants.MAX_BANDS,
-                        canDeleteBand = settings.bands.size > 1,
                         onSelectBand = { selectedBandId = it },
                         onToggleBandEnabled = { bandId, enabled ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -349,12 +367,12 @@ fun EqualizerScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         },
-                        onDeleteSelected = {
-                            val sel = selectedBand ?: return@PeqBandSelectorColumn
-                            val removed = EqualizerState.removeBand(sel.id)
-                            if (removed != null) {
-                                undoDeletedBand = removed
+                        onRequestDeleteBand = { band ->
+                            if (settings.bands.size <= 1) {
+                                Toast.makeText(context, "At least 1 band is required", Toast.LENGTH_SHORT).show()
+                            } else {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                pendingDeleteBand = band
                             }
                         }
                     )
@@ -388,24 +406,13 @@ fun EqualizerScreen(
                 }
             } else {
                 // ── Mode 2: GEQ (Full-Width 10-Band Graphic Equalizer) ───────
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .background(NomaSurfaceLowest)
                 ) {
-                    GeqGraphCanvas(
-                        settings = settings,
-                        rtaFrame = rtaFrame,
-                        sampleRateHz = sampleRateHz,
-                        typeface = plusJakartaTypeface,
-                        onUpdateBandGain = { bandId, gainDb ->
-                            if (!settings.enabled) EqualizerState.setEnabled(true)
-                            EqualizerState.updateGeqBandGain(bandId, gainDb)
-                        }
-                    )
-
-                    GraphHeaderOverlays(
+                    GraphHeaderBar(
                         eqEnabled = settings.enabled,
                         rtaMode = settings.rtaMode,
                         onToggleEq = { enabled ->
@@ -417,6 +424,22 @@ fun EqualizerScreen(
                             EqualizerState.setRtaMode(mode)
                         }
                     )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        GeqGraphCanvas(
+                            settings = settings,
+                            sampleRateHz = sampleRateHz,
+                            typeface = plusJakartaTypeface,
+                            onUpdateBandGain = { bandId, gainDb ->
+                                if (!settings.enabled) EqualizerState.setEnabled(true)
+                                EqualizerState.updateGeqBandGain(bandId, gainDb)
+                            }
+                        )
+                    }
                 }
 
                 Box(
@@ -496,6 +519,21 @@ fun EqualizerScreen(
                 }
             )
         }
+
+        val bandToDelete = pendingDeleteBand
+        if (bandToDelete != null) {
+            DeleteBandConfirmDialog(
+                band = bandToDelete,
+                onDismiss = { pendingDeleteBand = null },
+                onConfirmDelete = {
+                    val removed = EqualizerState.removeBand(bandToDelete.id)
+                    pendingDeleteBand = null
+                    if (removed != null) {
+                        undoDeletedBand = removed
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -526,18 +564,18 @@ private fun EqualizerTopBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(36.dp)
                 .padding(horizontal = 12.dp)
         ) {
             // Left: Back arrow + NOMA / Equalizer breadcrumb
             Row(
                 modifier = Modifier.align(Alignment.CenterStart),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(28.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.Center
@@ -546,7 +584,7 @@ private fun EqualizerTopBar(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = NomaEqInk,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
@@ -638,12 +676,12 @@ private fun EqualizerTopBar(
             Box(modifier = Modifier.align(Alignment.CenterEnd)) {
                 Row(
                     modifier = Modifier
-                        .height(28.dp)
+                        .height(26.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(NomaSurfaceLowest)
                         .border(1.dp, NomaEqBorder, RoundedCornerShape(4.dp))
                         .clickable { presetMenuExpanded = true }
-                        .padding(start = 10.dp, end = 6.dp),
+                        .padding(start = 9.dp, end = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -685,7 +723,7 @@ private fun EqualizerTopBar(
                                     text = "Flat (Reference)",
                                     fontFamily = PlusJakartaSansFamily,
                                     fontSize = 12.sp,
-                                    fontWeight = if (flatSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = FontWeight.Medium,
                                     color = NomaEqInk
                                 )
                                 if (flatSelected) {
@@ -706,6 +744,13 @@ private fun EqualizerTopBar(
 
                     userPresets.forEach { preset ->
                         val isSel = activePresetId == preset.id
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .height(0.75.dp)
+                                .background(NomaEqHairline)
+                        )
                         DropdownMenuItem(
                             text = {
                                 Row(
@@ -718,7 +763,7 @@ private fun EqualizerTopBar(
                                             text = preset.name,
                                             fontFamily = PlusJakartaSansFamily,
                                             fontSize = 12.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = FontWeight.Medium,
                                             color = NomaEqInk,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -728,6 +773,14 @@ private fun EqualizerTopBar(
                                             fontFamily = PlusJakartaSansFamily,
                                             fontSize = 9.5.sp,
                                             color = NomaOnSurfaceVariant
+                                        )
+                                    }
+                                    if (isSel) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = NomaEqInk,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                     Box(
@@ -785,10 +838,10 @@ private fun EqualizerTopBar(
     }
 }
 
-// ── Shared Graph Header Overlays (EQ On/Off + Off | Post | Pre + Post) ───────
+// ── Shared Graph Header Bar (Sits Above Visualizer — Zero Overlap) ───────────
 
 @Composable
-private fun GraphHeaderOverlays(
+private fun GraphHeaderBar(
     eqEnabled: Boolean,
     rtaMode: RtaMode,
     onToggleEq: (Boolean) -> Unit,
@@ -797,45 +850,52 @@ private fun GraphHeaderOverlays(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 36.dp, end = 10.dp, top = 8.dp),
+            .height(34.dp)
+            .padding(start = 32.dp, end = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Top-left overlay: Compact rectangular EQ On/Off toggle
+        // Left: Compact rectangular EQ On/Off toggle (aligned with graph left border)
         Row(
             modifier = Modifier
+                .height(24.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(NomaSurfaceLowest.copy(alpha = 0.92f))
+                .background(NomaBackground)
                 .border(1.dp, NomaEqBorder, RoundedCornerShape(4.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onToggleEq(!eqEnabled) }
-                .padding(horizontal = 7.dp, vertical = 4.dp),
+                .padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "EQ",
-                fontFamily = PlusJakartaSansFamily,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
+                style = TextStyle(
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
                 color = if (eqEnabled) NomaEqInk else NomaOnSurfaceVariant
             )
             RectangularToggleSwitch(
                 checked = eqEnabled,
                 onCheckedChange = onToggleEq,
-                width = 28.dp,
-                height = 15.dp
+                width = 26.dp,
+                height = 14.dp
             )
         }
 
-        // Top-right overlay: Segmented analyzer toggle (Off | Post | Pre + Post)
+        // Right: Segmented analyzer toggle (Off | Post | Pre + Post, aligned with graph right border)
         Row(
             modifier = Modifier
+                .height(24.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(NomaSurfaceLowest.copy(alpha = 0.92f))
+                .background(NomaBackground)
                 .border(1.dp, NomaEqBorder, RoundedCornerShape(4.dp))
                 .padding(2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -850,20 +910,25 @@ private fun GraphHeaderOverlays(
                 val isSelected = rtaMode == mode
                 Box(
                     modifier = Modifier
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(2.5.dp))
                         .background(if (isSelected) NomaEqInk else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onSelectRtaMode(mode) }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = TextStyle(
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 10.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
                         color = if (isSelected) NomaEqOnInk else NomaOnSurfaceVariant
                     )
                 }
@@ -877,14 +942,12 @@ private fun GraphHeaderOverlays(
 @Composable
 private fun PeqGraphCanvas(
     settings: EqSettings,
-    rtaFrame: RtaFrame,
     sampleRateHz: Int,
     selectedBandId: Int,
     typeface: Typeface,
     onSelectBand: (Int) -> Unit,
     onUpdateBand: (Int, (EqBand) -> EqBand) -> Unit,
-    onAddBand: (freqHz: Float, gainDb: Float) -> Unit,
-    onDeleteBand: (Int) -> Unit
+    onRequestDeleteBand: (Int) -> Unit
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -904,12 +967,25 @@ private fun PeqGraphCanvas(
 
     var activeDragBandId by remember { mutableStateOf<Int?>(null) }
 
+    val rtaState = rememberRtaRenderState(settings.rtaMode != RtaMode.OFF)
+    // Cached curves: recomputed only when bands / sample rate change, never per frame
+    remember(settings.bands, sampleRateHz) {
+        EqResponse.computeCombinedCurveDb(settings.bands, freqGrid, sampleRateHz, 0f, combinedCurveBuf)
+        Unit
+    }
+    val cachedSelBand = settings.bands.firstOrNull { it.id == selectedBandId }
+    remember(cachedSelBand, sampleRateHz) {
+        if (cachedSelBand != null) {
+            EqResponse.computeSingleBandCurveDb(cachedSelBand, freqGrid, sampleRateHz, selectedBandCurveBuf)
+        }
+        Unit
+    }
+
     val currentSettings by rememberUpdatedState(settings)
     val currentSelectedId by rememberUpdatedState(selectedBandId)
     val currentOnSelect by rememberUpdatedState(onSelectBand)
     val currentOnUpdate by rememberUpdatedState(onUpdateBand)
-    val currentOnAdd by rememberUpdatedState(onAddBand)
-    val currentOnDelete by rememberUpdatedState(onDeleteBand)
+    val currentOnRequestDelete by rememberUpdatedState(onRequestDeleteBand)
 
     val labelColorArgb = NomaOnSurfaceVariant.copy(alpha = 0.78f).toArgb()
     val tooltipTextArgb = NomaEqOnInk.toArgb()
@@ -951,10 +1027,10 @@ private fun PeqGraphCanvas(
         IntArray(settings.bands.size) { settings.bands[it].id }.apply { sort() }
     }
 
-    val leftPadPx = with(density) { 30.dp.toPx() }
+    val leftPadPx = with(density) { 32.dp.toPx() }
     val rightPadPx = with(density) { 12.dp.toPx() }
-    val topPadPx = with(density) { 36.dp.toPx() }
-    val bottomPadPx = with(density) { 20.dp.toPx() }
+    val topPadPx = with(density) { 11.dp.toPx() }
+    val bottomPadPx = with(density) { 22.dp.toPx() }
     val hitRadiusPx = with(density) { 22.dp.toPx() }
 
     Canvas(
@@ -978,7 +1054,7 @@ private fun PeqGraphCanvas(
                         val ny = if (band.type.usesGain) {
                             0.5f - (band.gainDb / (2f * EqConstants.MAX_GAIN_DB))
                         } else {
-                            val qNorm = (ln(band.q.coerceIn(0.25f, 8f) / 0.25f) / ln(8f / 0.25f)).toFloat()
+                            val qNorm = ln(band.q.coerceIn(0.25f, 8f) / 0.25f) / ln(8f / 0.25f)
                             0.82f - qNorm * 0.64f
                         }
                         val y = (plotTop + ny * plotH).coerceIn(plotTop, plotBottom)
@@ -1079,7 +1155,7 @@ private fun PeqGraphCanvas(
                                         longPressHandled = true
                                         lastTapTimeMs = 0L
                                         activeDragBandId = null
-                                        currentOnDelete(targetId)
+                                        currentOnRequestDelete(targetId)
                                     } else if (hasDragged && !longPressHandled) {
                                         val newFreq = posToFreq(pos.x)
                                         val liveBand = currentSettings.bands.firstOrNull { it.id == targetId }
@@ -1109,8 +1185,6 @@ private fun PeqGraphCanvas(
                             activeDragBandId = null
                         }
                     } else {
-                        var moved = false
-                        var usedMultiTouch = false
                         var pinchInitialSpan = 0f
                         var pinchInitialQ = 1.0f
 
@@ -1121,7 +1195,6 @@ private fun PeqGraphCanvas(
                             if (pressed.isEmpty()) break
 
                             if (pressed.size >= 2) {
-                                usedMultiTouch = true
                                 val selId = currentSelectedId
                                 val p0 = pressed[0].position
                                 val p1 = pressed[1].position
@@ -1134,19 +1207,7 @@ private fun PeqGraphCanvas(
                                     val nextQ = (pinchInitialQ * scale).coerceIn(EqConstants.MIN_Q, EqConstants.MAX_Q)
                                     currentOnUpdate(selId) { it.copy(q = nextQ) }
                                 }
-                            } else if (!usedMultiTouch) {
-                                val pos = pressed[0].position
-                                if (hypot(pos.x - downPos.x, pos.y - downPos.y) > viewConfiguration.touchSlop) {
-                                    moved = true
-                                }
                             }
-                        }
-
-                        val tapDuration = System.currentTimeMillis() - downTimeMs
-                        if (!moved && !usedMultiTouch && tapDuration < 320L &&
-                            downPos.x in plotLeft..plotRight && downPos.y in plotTop..plotBottom
-                        ) {
-                            currentOnAdd(posToFreq(downPos.x), posToGain(downPos.y))
                         }
                     }
                 }
@@ -1159,6 +1220,7 @@ private fun PeqGraphCanvas(
         val plotW = plotRight - plotLeft
         val plotH = plotBottom - plotTop
         val zeroY = plotTop + plotH * 0.5f
+        rtaState.tick // subscribe draw (not recomposition) to per-frame spectrum updates
 
         fun dbToY(db: Float): Float {
             val norm = 0.5f - (db / (2f * EqConstants.MAX_GAIN_DB))
@@ -1171,10 +1233,11 @@ private fun PeqGraphCanvas(
             return (plotTop + norm * plotH).coerceIn(plotTop, plotBottom)
         }
 
-        // 1. Horizontal Gain Grid Lines (+12, +6, 0, -6, -12 dB)
+        // 1. Horizontal Gain Grid Lines (+15, +10, +5, 0, -5, -10, -15 dB) + Plot Border Frame
         axisPaint.color = labelColorArgb
         axisPaint.textAlign = Paint.Align.RIGHT
-        val dbMarkers = intArrayOf(12, 6, 0, -6, -12)
+        val axisCenterOffset = -(axisPaint.ascent() + axisPaint.descent()) * 0.5f
+        val dbMarkers = intArrayOf(15, 10, 5, 0, -5, -10, -15)
         for (db in dbMarkers) {
             val y = dbToY(db.toFloat())
             drawLine(
@@ -1186,11 +1249,19 @@ private fun PeqGraphCanvas(
             val txt = if (db > 0) "+$db" else "$db"
             drawContext.canvas.nativeCanvas.drawText(
                 txt,
-                plotLeft - 5.dp.toPx(),
-                y + 3.dp.toPx(),
+                plotLeft - 6.dp.toPx(),
+                y + axisCenterOffset,
                 axisPaint
             )
         }
+
+        // Crisp 1dp plot frame (including left border separating Y-axis labels from graph)
+        drawRect(
+            color = zeroLineColor,
+            topLeft = Offset(plotLeft, plotTop),
+            size = Size(plotW, plotH),
+            style = Stroke(width = 1.dp.toPx())
+        )
 
         // 2. Vertical Log-Frequency Grid Lines (20 Hz .. 20 kHz)
         val freqMarkers = listOf(
@@ -1218,17 +1289,17 @@ private fun PeqGraphCanvas(
                 drawContext.canvas.nativeCanvas.drawText(
                     label,
                     x,
-                    size.height - 5.dp.toPx(),
+                    plotBottom + bottomPadPx * 0.52f + axisCenterOffset,
                     axisPaint
                 )
             }
         }
 
         // 3. Real-Time Analyzer (Post-EQ fill & curve + Peak hold + Foreground Pre-EQ ghost)
-        if (settings.rtaMode != RtaMode.OFF && rtaFrame.sequence >= 0L) {
+        if (settings.rtaMode != RtaMode.OFF && rtaState.hasData) {
             val pts = RtaBus.POINT_COUNT
             buildSmoothRtaPath(
-                valuesDb = rtaFrame.postDb,
+                valuesDb = rtaState.post,
                 startIdx = 0,
                 endIdx = pts - 1,
                 startX = plotLeft,
@@ -1239,7 +1310,7 @@ private fun PeqGraphCanvas(
                 fillBaselineY = plotBottom
             )
             buildSmoothRtaPath(
-                valuesDb = rtaFrame.postPeakDb,
+                valuesDb = rtaState.peak,
                 startIdx = 0,
                 endIdx = pts - 1,
                 startX = plotLeft,
@@ -1269,7 +1340,7 @@ private fun PeqGraphCanvas(
 
             if (settings.rtaMode == RtaMode.PRE_POST) {
                 buildSmoothRtaPath(
-                    valuesDb = rtaFrame.preDb,
+                    valuesDb = rtaState.pre,
                     startIdx = 0,
                     endIdx = pts - 1,
                     startX = plotLeft,
@@ -1292,7 +1363,6 @@ private fun PeqGraphCanvas(
         // 4. Selected Band Individual Response Curve
         val selBand = settings.bands.firstOrNull { it.id == selectedBandId }
         if (selBand != null && selBand.isEffectivelyActive) {
-            EqResponse.computeSingleBandCurveDb(selBand, freqGrid, sampleRateHz, selectedBandCurveBuf)
             bandPath.reset()
             bandFillPath.reset()
             for (i in freqGrid.indices) {
@@ -1325,13 +1395,6 @@ private fun PeqGraphCanvas(
         }
 
         // 5. Combined Master EQ Response Curve
-        EqResponse.computeCombinedCurveDb(
-            bands = settings.bands,
-            frequenciesHz = freqGrid,
-            sampleRateHz = sampleRateHz,
-            preampOffsetDb = 0f,
-            out = combinedCurveBuf
-        )
         combinedPath.reset()
         combinedFillPath.reset()
         for (i in freqGrid.indices) {
@@ -1370,7 +1433,7 @@ private fun PeqGraphCanvas(
             val ny = if (band.type.usesGain) {
                 0.5f - (band.gainDb / (2f * EqConstants.MAX_GAIN_DB))
             } else {
-                val qNorm = (ln(band.q.coerceIn(0.25f, 8f) / 0.25f) / ln(8f / 0.25f)).toFloat()
+                val qNorm = ln(band.q.coerceIn(0.25f, 8f) / 0.25f) / ln(8f / 0.25f)
                 0.82f - qNorm * 0.64f
             }
             val y = (plotTop + ny * plotH).coerceIn(plotTop, plotBottom)
@@ -1411,10 +1474,11 @@ private fun PeqGraphCanvas(
                 nodeLabelPaint.color = color.copy(alpha = 0.78f).toArgb()
             }
 
+            val nodeCenterOffset = -(nodeLabelPaint.ascent() + nodeLabelPaint.descent()) * 0.5f
             drawContext.canvas.nativeCanvas.drawText(
                 band.id.toString(),
                 center.x,
-                center.y + 3.2.dp.toPx(),
+                center.y + nodeCenterOffset,
                 nodeLabelPaint
             )
         }
@@ -1456,70 +1520,48 @@ private fun PeqGraphCanvas(
 
 // ── Mode 1: Right Column Band Selector ───────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PeqBandSelectorColumn(
     bands: List<EqBand>,
     selectedBandId: Int,
     canAddBand: Boolean,
-    canDeleteBand: Boolean,
     onSelectBand: (Int) -> Unit,
     onToggleBandEnabled: (Int, Boolean) -> Unit,
     onAddBand: () -> Unit,
-    onDeleteSelected: () -> Unit
+    onRequestDeleteBand: (EqBand) -> Unit
 ) {
     val orderedBands = remember(bands) { bands.sortedBy { it.id } }
 
     Column(
         modifier = Modifier
-            .width(126.dp)
+            .width(116.dp)
             .fillMaxHeight()
             .background(NomaBackground)
     ) {
-        // Header: Bands (N/10) + delete icon
+        // Header: Bands (N/10) — height matches GraphHeaderBar (34.dp) for clean horizontal alignment
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(34.dp)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = "Bands",
-                    fontFamily = PlusJakartaSansFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NomaEqInk
-                )
-                Text(
-                    text = "${bands.size}/${EqConstants.MAX_BANDS}",
-                    style = TabularStyle,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NomaOnSurfaceVariant
-                )
-            }
-
-            if (canDeleteBand) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .clickable(onClick = onDeleteSelected),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete selected band",
-                        tint = NomaOnSurfaceVariant,
-                        modifier = Modifier.size(13.5.dp)
-                    )
-                }
-            }
+            Text(
+                text = "Bands",
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = NomaEqInk
+            )
+            Text(
+                text = "${bands.size}/${EqConstants.MAX_BANDS}",
+                style = TabularStyle,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = NomaOnSurfaceVariant
+            )
         }
 
         Box(
@@ -1529,7 +1571,7 @@ private fun PeqBandSelectorColumn(
                 .background(NomaEqHairline)
         )
 
-        // Hairline-divided scrollable vertical band list (band number + on/off switch)
+        // Hairline-divided scrollable vertical band list (band number + consistent on/off switch)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1538,37 +1580,52 @@ private fun PeqBandSelectorColumn(
         ) {
             orderedBands.forEach { band ->
                 val isSelected = band.id == selectedBandId
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(30.dp)
-                        .background(if (isSelected) NomaEqInk else Color.Transparent)
-                        .clickable { onSelectBand(band.id) }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .background(if (isSelected) NomaSurfaceContainer else Color.Transparent)
+                        .combinedClickable(
+                            onClick = { onSelectBand(band.id) },
+                            onLongClick = { onRequestDeleteBand(band) }
+                        )
                 ) {
-                    Text(
-                        text = String.format(Locale.US, "%02d", band.id),
-                        style = TabularStyle,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) {
-                            NomaEqOnInk
-                        } else if (band.enabled) {
-                            NomaEqInk
-                        } else {
-                            NomaOnSurfaceVariant.copy(alpha = 0.55f)
-                        }
-                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(NomaEqInk)
+                        )
+                    }
 
-                    RectangularToggleSwitch(
-                        checked = band.enabled,
-                        onCheckedChange = { enabled -> onToggleBandEnabled(band.id, enabled) },
-                        width = 26.dp,
-                        height = 14.dp,
-                        inverted = isSelected
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%02d", band.id),
+                            style = TabularStyle,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (band.enabled) {
+                                NomaEqInk
+                            } else {
+                                NomaOnSurfaceVariant.copy(alpha = 0.55f)
+                            }
+                        )
+
+                        RectangularToggleSwitch(
+                            checked = band.enabled,
+                            onCheckedChange = { enabled -> onToggleBandEnabled(band.id, enabled) },
+                            width = 26.dp,
+                            height = 14.dp
+                        )
+                    }
                 }
 
                 Box(
@@ -1590,7 +1647,7 @@ private fun PeqBandSelectorColumn(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(28.dp)
                 .background(NomaSurfaceLowest)
                 .clickable(enabled = canAddBand, onClick = onAddBand)
                 .alpha(if (canAddBand) 1f else 0.4f),
@@ -1636,26 +1693,23 @@ private fun PeqBottomControlStrip(
     val qLogRatio = ln(EqConstants.MAX_Q / EqConstants.MIN_Q)
     val qNorm = (ln(selectedBand.q.coerceIn(EqConstants.MIN_Q, EqConstants.MAX_Q) / EqConstants.MIN_Q) / qLogRatio)
         .coerceIn(0f, 1f)
-    val preampNorm = ((settings.preampManualDb - EqConstants.MIN_PREAMP_DB) /
-        (EqConstants.MAX_PREAMP_DB - EqConstants.MIN_PREAMP_DB)).coerceIn(0f, 1f)
-    val preampZeroNorm = ((0f - EqConstants.MIN_PREAMP_DB) /
-        (EqConstants.MAX_PREAMP_DB - EqConstants.MIN_PREAMP_DB)).coerceIn(0f, 1f)
+    val preampNorm = preampDbToNorm(settings.preampManualDb)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(56.dp)
             .background(NomaBackground)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         // Compact Shape acronym dropdown (no "SHAPE" label text)
         Box {
             Row(
                 modifier = Modifier
-                    .height(30.dp)
-                    .widthIn(min = 72.dp)
+                    .height(28.dp)
+                    .widthIn(min = 68.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(NomaSurfaceLowest)
                     .border(1.dp, NomaEqBorder, RoundedCornerShape(4.dp))
@@ -1721,7 +1775,7 @@ private fun PeqBottomControlStrip(
             }
         }
 
-        // Half-donut rotary knobs: GAIN, FREQ, Q (WIDTH)
+        // Half-donut rotary knobs: GAIN, FREQ, Q
         HalfDonutKnob(
             label = "GAIN",
             valueText = if (selectedBand.type.usesGain) formatSignedDb(selectedBand.gainDb) else "--",
@@ -1730,7 +1784,10 @@ private fun PeqBottomControlStrip(
             enabled = selectedBand.type.usesGain,
             onValueChange = { norm ->
                 val raw = EqConstants.MIN_GAIN_DB + norm * (EqConstants.MAX_GAIN_DB - EqConstants.MIN_GAIN_DB)
-                val snapped = if (abs(raw) < 0.2f) 0f else (raw * 10f).roundToInt() / 10f
+                val snapped = if (abs(raw) < 0.22f) 0f else (raw * 10f).roundToInt() / 10f
+                if (snapped == 0f && abs(selectedBand.gainDb) >= 0.05f) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
                 onUpdateBand { it.copy(gainDb = snapped) }
             },
             onDoubleTapReset = {
@@ -1763,7 +1820,7 @@ private fun PeqBottomControlStrip(
             bipolarCenter = null,
             enabled = true,
             onValueChange = { norm ->
-                val qVal = (EqConstants.MIN_Q * (EqConstants.MAX_Q / EqConstants.MIN_Q).pow(norm)).toFloat()
+                val qVal = EqConstants.MIN_Q * (EqConstants.MAX_Q / EqConstants.MIN_Q).pow(norm)
                 onUpdateBand { it.copy(q = qVal) }
             },
             onDoubleTapReset = {
@@ -1780,16 +1837,19 @@ private fun PeqBottomControlStrip(
                 .background(NomaEqHairline)
         )
 
-        // Preamp Trim half-donut + Auto Headroom toggle
+        // Preamp Trim half-donut (0.0 dB centered at 12 o'clock) + Auto toggle
         HalfDonutKnob(
             label = "PREAMP",
             valueText = formatSignedDb(settings.preampManualDb),
             value = preampNorm,
-            bipolarCenter = preampZeroNorm,
+            bipolarCenter = 0.5f,
             enabled = true,
             onValueChange = { norm ->
-                val raw = EqConstants.MIN_PREAMP_DB + norm * (EqConstants.MAX_PREAMP_DB - EqConstants.MIN_PREAMP_DB)
+                val raw = normToPreampDb(norm)
                 val snapped = if (abs(raw) < 0.25f) 0f else (raw * 10f).roundToInt() / 10f
+                if (snapped == 0f && abs(settings.preampManualDb) >= 0.05f) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
                 onPreampChange(settings.preampAuto, snapped)
             },
             onDoubleTapReset = {
@@ -1826,19 +1886,22 @@ private fun PeqBottomControlStrip(
             )
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
         // Right-aligned actions: Reset Flat + Save Preset
-        MonochromeActionButton(
-            text = "Reset Flat",
-            primary = false,
-            onClick = onResetFlat
-        )
-        MonochromeActionButton(
-            text = "Save Preset",
-            primary = true,
-            onClick = onOpenSavePreset
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MonochromeActionButton(
+                text = "Reset Flat",
+                primary = false,
+                onClick = onResetFlat
+            )
+            MonochromeActionButton(
+                text = "Save Preset",
+                primary = true,
+                onClick = onOpenSavePreset
+            )
+        }
     }
 }
 
@@ -1855,6 +1918,8 @@ private fun HalfDonutKnob(
     onDoubleTapReset: () -> Unit,
     onTapValue: () -> Unit
 ) {
+    val density = LocalDensity.current
+    val dragRangePx = with(density) { 120.dp.toPx() }
     val currentVal by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onValueChange)
     val trackColor = NomaEqHairline
@@ -1863,20 +1928,21 @@ private fun HalfDonutKnob(
 
     Column(
         modifier = Modifier
-            .width(64.dp)
+            .width(68.dp)
+            .padding(top = 4.dp)
             .alpha(if (enabled) 1f else 0.35f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .width(50.dp)
-                .height(28.dp)
+                .width(60.dp)
+                .height(29.dp)
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures(onDoubleTap = { onDoubleTapReset() })
                 }
-                .pointerInput(enabled) {
+                .pointerInput(enabled, dragRangePx) {
                     if (!enabled) return@pointerInput
                     var dragStartVal = 0f
                     var accumDeltaY = 0f
@@ -1888,8 +1954,7 @@ private fun HalfDonutKnob(
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
                             accumDeltaY -= dragAmount
-                            // 130 px vertical travel = full 0..1 sweep
-                            val next = (dragStartVal + accumDeltaY / 130f).coerceIn(0f, 1f)
+                            val next = (dragStartVal + accumDeltaY / dragRangePx).coerceIn(0f, 1f)
                             currentOnChange(next)
                         }
                     )
@@ -1897,10 +1962,10 @@ private fun HalfDonutKnob(
             contentAlignment = Alignment.BottomCenter
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeW = 3.2.dp.toPx()
+                val strokeW = 3.dp.toPx()
                 val diameter = (size.width - strokeW * 2f).coerceAtMost((size.height - strokeW) * 2f)
                 val arcLeft = (size.width - diameter) * 0.5f
-                val arcTop = size.height - diameter * 0.5f - strokeW * 0.6f
+                val arcTop = size.height - diameter * 0.5f - strokeW * 0.5f
                 val arcSize = Size(diameter, diameter)
 
                 // Background 180-degree track
@@ -1948,7 +2013,7 @@ private fun HalfDonutKnob(
                 val dotY = cy + (radius * sin(angleRad)).toFloat()
                 drawCircle(
                     color = thumbColor,
-                    radius = 2.6.dp.toPx(),
+                    radius = 2.5.dp.toPx(),
                     center = Offset(dotX, dotY)
                 )
             }
@@ -1956,10 +2021,11 @@ private fun HalfDonutKnob(
             Text(
                 text = label,
                 fontFamily = PlusJakartaSansFamily,
-                fontSize = 7.5.sp,
+                fontSize = 6.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
+                letterSpacing = 0.25.sp,
                 color = NomaOnSurfaceVariant,
+                maxLines = 1,
                 modifier = Modifier.padding(bottom = 1.dp)
             )
         }
@@ -1984,7 +2050,6 @@ private fun HalfDonutKnob(
 @Composable
 private fun GeqGraphCanvas(
     settings: EqSettings,
-    rtaFrame: RtaFrame,
     sampleRateHz: Int,
     typeface: Typeface,
     onUpdateBandGain: (bandId: Int, gainDb: Float) -> Unit
@@ -2011,6 +2076,18 @@ private fun GeqGraphCanvas(
     val rtaPrePath = remember { Path() }
 
     var activeBandId by remember { mutableStateOf<Int?>(null) }
+
+    val rtaState = rememberRtaRenderState(settings.rtaMode != RtaMode.OFF)
+    remember(settings.geqBands, settings.geqCompensated, sampleRateHz) {
+        EqResponse.computeCombinedCurveDb(
+            settings.effectiveBands(sampleRateHz),
+            curveGrid,
+            sampleRateHz,
+            0f,
+            combinedCurveBuf
+        )
+        Unit
+    }
 
     val currentSettings by rememberUpdatedState(settings)
     val currentOnUpdate by rememberUpdatedState(onUpdateBandGain)
@@ -2043,9 +2120,9 @@ private fun GeqGraphCanvas(
     val rtaStrokeColor = NomaEqRtaStroke
     val rtaPreColor = NomaEqRtaPreStroke
 
-    val leftPadPx = with(density) { 30.dp.toPx() }
-    val rightPadPx = with(density) { 14.dp.toPx() }
-    val topPadPx = with(density) { 38.dp.toPx() }
+    val leftPadPx = with(density) { 32.dp.toPx() }
+    val rightPadPx = with(density) { 12.dp.toPx() }
+    val topPadPx = with(density) { 11.dp.toPx() }
     val bottomPadPx = with(density) { 22.dp.toPx() }
 
     Canvas(
@@ -2140,6 +2217,7 @@ private fun GeqGraphCanvas(
         val plotW = plotRight - plotLeft
         val plotH = plotBottom - plotTop
         val zeroY = plotTop + plotH * 0.5f
+        rtaState.tick
         val bandCount = EqConstants.GEQ_FREQUENCIES_HZ.size
         val colStep = plotW / bandCount.toFloat()
         val firstColX = plotLeft + colStep * 0.5f
@@ -2157,10 +2235,11 @@ private fun GeqGraphCanvas(
             return (plotTop + norm * plotH).coerceIn(plotTop, plotBottom)
         }
 
-        // 1. Horizontal Gain Grid Lines (+12, +6, 0, -6, -12 dB)
+        // 1. Horizontal Gain Grid Lines (+15, +10, +5, 0, -5, -10, -15 dB) + Plot Border Frame
         axisPaint.color = labelColorArgb
         axisPaint.textAlign = Paint.Align.RIGHT
-        val dbMarkers = intArrayOf(12, 6, 0, -6, -12)
+        val axisCenterOffset = -(axisPaint.ascent() + axisPaint.descent()) * 0.5f
+        val dbMarkers = intArrayOf(15, 10, 5, 0, -5, -10, -15)
         for (db in dbMarkers) {
             val y = dbToY(db.toFloat())
             drawLine(
@@ -2172,14 +2251,22 @@ private fun GeqGraphCanvas(
             val txt = if (db > 0) "+$db" else "$db"
             drawContext.canvas.nativeCanvas.drawText(
                 txt,
-                plotLeft - 5.dp.toPx(),
-                y + 3.dp.toPx(),
+                plotLeft - 6.dp.toPx(),
+                y + axisCenterOffset,
                 axisPaint
             )
         }
 
+        // Crisp 1dp plot frame (including left border separating Y-axis labels from graph)
+        drawRect(
+            color = zeroLineColor,
+            topLeft = Offset(plotLeft, plotTop),
+            size = Size(plotW, plotH),
+            style = Stroke(width = 1.dp.toPx())
+        )
+
         // 2. Live Monochrome RTA Spectrum aligned to 31 Hz .. 16 kHz
-        if (settings.rtaMode != RtaMode.OFF && rtaFrame.sequence >= 0L) {
+        if (settings.rtaMode != RtaMode.OFF && rtaState.hasData) {
             val pts = RtaBus.POINT_COUNT
             val minRtaNorm = EqResponse.freqToNorm(geqMinFreq)
             val maxRtaNorm = EqResponse.freqToNorm(geqMaxFreq)
@@ -2187,7 +2274,7 @@ private fun GeqGraphCanvas(
             val endIdx = (maxRtaNorm * (pts - 1)).toInt().coerceIn(startIdx + 1, pts - 1)
 
             buildSmoothRtaPath(
-                valuesDb = rtaFrame.postDb,
+                valuesDb = rtaState.post,
                 startIdx = startIdx,
                 endIdx = endIdx,
                 startX = firstColX,
@@ -2198,7 +2285,7 @@ private fun GeqGraphCanvas(
                 fillBaselineY = plotBottom
             )
             buildSmoothRtaPath(
-                valuesDb = rtaFrame.postPeakDb,
+                valuesDb = rtaState.peak,
                 startIdx = startIdx,
                 endIdx = endIdx,
                 startX = firstColX,
@@ -2228,7 +2315,7 @@ private fun GeqGraphCanvas(
 
             if (settings.rtaMode == RtaMode.PRE_POST) {
                 buildSmoothRtaPath(
-                    valuesDb = rtaFrame.preDb,
+                    valuesDb = rtaState.pre,
                     startIdx = startIdx,
                     endIdx = endIdx,
                     startX = firstColX,
@@ -2249,13 +2336,6 @@ private fun GeqGraphCanvas(
         }
 
         // 3. Subtle Combined Response Curve behind the faders
-        EqResponse.computeCombinedCurveDb(
-            bands = settings.geqBands,
-            frequenciesHz = curveGrid,
-            sampleRateHz = sampleRateHz,
-            preampOffsetDb = 0f,
-            out = combinedCurveBuf
-        )
         combinedPath.reset()
         combinedFillPath.reset()
         for (i in curveGrid.indices) {
@@ -2299,21 +2379,23 @@ private fun GeqGraphCanvas(
             val y = dbToY(band.gainDb)
             val isDragging = band.id == activeBandId
 
-            // Vertical hairline fader track
+            // Thicker vertical mixer fader track (matching reference style)
             drawLine(
                 color = railColor,
-                start = Offset(x, plotTop),
-                end = Offset(x, plotBottom),
-                strokeWidth = 1.dp.toPx()
+                start = Offset(x, plotTop + 2.dp.toPx()),
+                end = Offset(x, plotBottom - 2.dp.toPx()),
+                strokeWidth = 3.5.dp.toPx(),
+                cap = StrokeCap.Round
             )
 
             // Active gain segment from 0 dB to cap
             if (abs(band.gainDb) > 0.05f) {
                 drawLine(
-                    color = inkColor.copy(alpha = if (settings.enabled) 0.85f else 0.32f),
+                    color = inkColor.copy(alpha = if (settings.enabled) 0.72f else 0.30f),
                     start = Offset(x, zeroY),
                     end = Offset(x, y),
-                    strokeWidth = 2.dp.toPx()
+                    strokeWidth = 3.5.dp.toPx(),
+                    cap = StrokeCap.Round
                 )
             }
 
@@ -2346,12 +2428,12 @@ private fun GeqGraphCanvas(
                 cap = StrokeCap.Round
             )
 
-            // Frequency label along X-axis
+            // Frequency label along X-axis (vertically centered in bottom margin)
             val freqLabel = EqConstants.GEQ_LABELS.getOrElse(idx) { "${band.freqHz.roundToInt()}" }
             drawContext.canvas.nativeCanvas.drawText(
                 freqLabel,
                 x,
-                size.height - 6.dp.toPx(),
+                plotBottom + bottomPadPx * 0.52f + axisCenterOffset,
                 axisPaint
             )
         }
@@ -2393,108 +2475,77 @@ private fun GeqBottomControlStrip(
     onOpenSavePreset: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    val manualNorm = ((settings.preampManualDb - EqConstants.MIN_PREAMP_DB) /
-        (EqConstants.MAX_PREAMP_DB - EqConstants.MIN_PREAMP_DB)).coerceIn(0f, 1f)
+    val preampNorm = preampDbToNorm(settings.preampManualDb)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(56.dp)
             .background(NomaBackground)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Preamp Trim slider + numeric readout
+        // Left: Preamp half-donut (0.0 dB centered) + AUTO toggle (matches PEQ)
         Row(
-            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Preamp Trim",
-                fontFamily = PlusJakartaSansFamily,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = NomaOnSurfaceVariant,
-                maxLines = 1
-            )
-
-            Slider(
-                value = manualNorm,
+            HalfDonutKnob(
+                label = "PREAMP",
+                valueText = formatSignedDb(settings.preampManualDb),
+                value = preampNorm,
+                bipolarCenter = 0.5f,
+                enabled = true,
                 onValueChange = { norm ->
-                    val raw = EqConstants.MIN_PREAMP_DB + norm * (EqConstants.MAX_PREAMP_DB - EqConstants.MIN_PREAMP_DB)
+                    val raw = normToPreampDb(norm)
                     val snapped = if (abs(raw) < 0.25f) 0f else (raw * 10f).roundToInt() / 10f
+                    if (snapped == 0f && abs(settings.preampManualDb) >= 0.05f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     onPreampChange(settings.preampAuto, snapped)
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = NomaEqInk,
-                    activeTrackColor = NomaEqInk,
-                    inactiveTrackColor = NomaEqHairline
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(28.dp)
+                onDoubleTapReset = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPreampChange(settings.preampAuto, 0f)
+                },
+                onTapValue = { onPreampChange(settings.preampAuto, 0f) }
             )
 
-            Text(
-                text = formatSignedDb(settings.preampManualDb),
-                style = TabularStyle,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NomaEqInk,
+            Box(
                 modifier = Modifier
-                    .width(54.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onPreampChange(settings.preampAuto, 0f)
-                    }
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .width(1.dp)
+                    .height(30.dp)
+                    .background(NomaEqHairline)
             )
-        }
 
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(24.dp)
-                .background(NomaEqHairline)
-        )
-
-        // Auto Headroom rectangular toggle switch
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPreampChange(!settings.preampAuto, settings.preampManualDb)
+                }
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onPreampChange(!settings.preampAuto, settings.preampManualDb)
+                Text(
+                    text = "AUTO",
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.5.sp,
+                    color = NomaOnSurfaceVariant
+                )
+                RectangularToggleSwitch(
+                    checked = settings.preampAuto,
+                    onCheckedChange = { onPreampChange(it, settings.preampManualDb) },
+                    width = 28.dp,
+                    height = 15.dp
+                )
             }
-        ) {
-            Text(
-                text = "Auto Headroom",
-                fontFamily = PlusJakartaSansFamily,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = NomaEqInk,
-                maxLines = 1
-            )
-            RectangularToggleSwitch(
-                checked = settings.preampAuto,
-                onCheckedChange = { onPreampChange(it, settings.preampManualDb) },
-                width = 30.dp,
-                height = 16.dp
-            )
         }
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(24.dp)
-                .background(NomaEqHairline)
-        )
 
         // Right-aligned actions: Reset Flat (secondary) + Save Preset (primary)
         Row(
@@ -2575,7 +2626,7 @@ private fun MonochromeActionButton(
 ) {
     Box(
         modifier = Modifier
-            .height(30.dp)
+            .height(28.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(if (primary) NomaEqInk else NomaSurfaceLowest)
             .border(
@@ -2584,7 +2635,7 @@ private fun MonochromeActionButton(
                 shape = RoundedCornerShape(4.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -2878,7 +2929,104 @@ private fun PresetNameDialog(
     }
 }
 
+@Composable
+private fun DeleteBandConfirmDialog(
+    band: EqBand,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(NomaBackground)
+                .border(1.dp, NomaEqBorder, RoundedCornerShape(6.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Delete Band ${String.format(Locale.US, "%02d", band.id)}?",
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = NomaEqInk
+            )
+            Text(
+                text = "${band.type.acronym} · ${formatFreqCompact(band.freqHz)} · ${formatSignedDb(band.gainDb)}",
+                style = TabularStyle,
+                fontSize = 11.5.sp,
+                color = NomaOnSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(NomaSurfaceLowest)
+                        .border(1.dp, NomaEqBorder, RoundedCornerShape(4.dp))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Cancel",
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NomaEqInk
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(NomaDestructive)
+                        .clickable(onClick = onConfirmDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Delete",
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NomaEqNodeLightInk
+                    )
+                }
+            }
+        }
+    }
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Piece-wise linear preamp mapping that places 0.0 dB dead-center at norm = 0.5f:
+ * [0.0..0.5] maps [MIN_PREAMP_DB..0.0], [0.5..1.0] maps [0.0..MAX_PREAMP_DB].
+ */
+private fun preampDbToNorm(db: Float): Float {
+    val clamped = db.coerceIn(EqConstants.MIN_PREAMP_DB, EqConstants.MAX_PREAMP_DB)
+    return if (clamped <= 0f) {
+        0.5f * (1f - clamped / EqConstants.MIN_PREAMP_DB)
+    } else {
+        0.5f + 0.5f * (clamped / EqConstants.MAX_PREAMP_DB)
+    }.coerceIn(0f, 1f)
+}
+
+private fun normToPreampDb(norm: Float): Float {
+    val n = norm.coerceIn(0f, 1f)
+    return if (n <= 0.5f) {
+        EqConstants.MIN_PREAMP_DB * (1f - n * 2f)
+    } else {
+        EqConstants.MAX_PREAMP_DB * ((n - 0.5f) * 2f)
+    }.coerceIn(EqConstants.MIN_PREAMP_DB, EqConstants.MAX_PREAMP_DB)
+}
 
 /**
  * Builds a C1-smooth quadratic Bezier curve through [valuesDb] from [startIdx]..[endIdx]
