@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -102,6 +103,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.audio.eq.EqBand
 import com.example.noma.audio.eq.EqConstants
 import com.example.noma.audio.eq.EqFilterType
+import com.example.noma.audio.eq.EqMode
 import com.example.noma.audio.eq.EqPreset
 import com.example.noma.audio.eq.EqResponse
 import com.example.noma.audio.eq.EqSettings
@@ -118,6 +120,8 @@ import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaDestructive
 import com.example.noma.ui.theme.NomaEqAccent
 import com.example.noma.ui.theme.NomaEqBandColors
+import com.example.noma.ui.theme.NomaEqNodeDarkInk
+import com.example.noma.ui.theme.NomaEqNodeLightInk
 import com.example.noma.ui.theme.NomaEqRtaFillTop
 import com.example.noma.ui.theme.NomaEqRtaPreStroke
 import com.example.noma.ui.theme.NomaEqRtaStroke
@@ -227,7 +231,7 @@ fun EqualizerScreen(
                         maxLines = 1
                     )
                     Text(
-                        text = "Parametric EQ",
+                        text = "Equalizer",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = NomaOnSurface,
@@ -290,127 +294,154 @@ fun EqualizerScreen(
                     }
                 }
 
-                // ── 2. Interactive EQ Curve + RTA Graph Card ─────────────────
-                EqualizerGraphCard(
-                    cardStyle = cardStyle,
-                    settings = settings,
-                    rtaFrame = rtaFrame,
-                    sampleRateHz = sampleRateHz,
-                    selectedBandId = selectedBandId,
-                    onSelectBand = { id -> selectedBandId = id },
-                    onUpdateBand = { id, transform ->
-                        if (!settings.enabled) {
-                            EqualizerState.setEnabled(true)
-                        }
-                        EqualizerState.updateBand(id, transform)
-                    },
-                    onAddBand = { freq, gain ->
-                        val addedId = EqualizerState.addBand(freqHz = freq, gainDb = gain)
-                        if (addedId != null) {
-                            if (!settings.enabled) EqualizerState.setEnabled(true)
-                            selectedBandId = addedId
+                // ── Mode Switcher (Parametric | Graphic) ─────────────────────
+                EqModeSwitcherPill(
+                    mode = settings.mode,
+                    onSelectMode = { mode ->
+                        if (settings.mode != mode) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        } else {
-                            Toast.makeText(
-                                context,
-                                "Maximum ${EqConstants.MAX_BANDS} bands reached",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    },
-                    onDeleteBand = { id ->
-                        val removed = EqualizerState.removeBand(id)
-                        if (removed != null) {
-                            undoDeletedBand = removed
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        } else {
-                            Toast.makeText(context, "At least 1 band is required", Toast.LENGTH_SHORT).show()
+                            EqualizerState.setMode(mode)
                         }
                     }
                 )
 
-                // Undo deleted band banner
-                AnimatedVisibility(
-                    visible = undoDeletedBand != null,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    val deleted = undoDeletedBand
-                    if (deleted != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cardStyle.fillBrush)
-                                .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Removed Band ${deleted.id} (${formatFreq(deleted.freqHz)})",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurface
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (settings.mode == EqMode.GRAPHIC) {
+                    // ── 2. 10-Band Graphic EQ Card with Live RTA Backdrop ────
+                    GraphicEqualizerCard(
+                        cardStyle = cardStyle,
+                        settings = settings,
+                        rtaFrame = rtaFrame,
+                        sampleRateHz = sampleRateHz,
+                        onUpdateBandGain = { bandId, gainDb ->
+                            if (!settings.enabled) {
+                                EqualizerState.setEnabled(true)
+                            }
+                            EqualizerState.updateGeqBandGain(bandId, gainDb)
+                        }
+                    )
+                } else {
+                    // ── 2. Interactive EQ Curve + RTA Graph Card ─────────────
+                    EqualizerGraphCard(
+                        cardStyle = cardStyle,
+                        settings = settings,
+                        rtaFrame = rtaFrame,
+                        sampleRateHz = sampleRateHz,
+                        selectedBandId = selectedBandId,
+                        onSelectBand = { id -> selectedBandId = id },
+                        onUpdateBand = { id, transform ->
+                            if (!settings.enabled) {
+                                EqualizerState.setEnabled(true)
+                            }
+                            EqualizerState.updateBand(id, transform)
+                        },
+                        onAddBand = { freq, gain ->
+                            val addedId = EqualizerState.addBand(freqHz = freq, gainDb = gain)
+                            if (addedId != null) {
+                                if (!settings.enabled) EqualizerState.setEnabled(true)
+                                selectedBandId = addedId
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Maximum ${EqConstants.MAX_BANDS} bands reached",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onDeleteBand = { id ->
+                            val removed = EqualizerState.removeBand(id)
+                            if (removed != null) {
+                                undoDeletedBand = removed
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else {
+                                Toast.makeText(context, "At least 1 band is required", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+
+                    // Undo deleted band banner
+                    AnimatedVisibility(
+                        visible = undoDeletedBand != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        val deleted = undoDeletedBand
+                        if (deleted != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(cardStyle.fillBrush)
+                                    .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
-                                    text = "Undo",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NomaOnPrimary,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(NomaOnSurface)
-                                        .clickable {
-                                            EqualizerState.restoreBand(deleted)
-                                            selectedBandId = deleted.id
-                                            undoDeletedBand = null
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    text = "Removed Band ${deleted.id} (${formatFreq(deleted.freqHz)})",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NomaOnSurface
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(NomaSurfaceContainer)
-                                        .clickable { undoDeletedBand = null },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Dismiss",
-                                        tint = NomaOnSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Undo",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NomaOnPrimary,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NomaOnSurface)
+                                            .clickable {
+                                                EqualizerState.restoreBand(deleted)
+                                                selectedBandId = deleted.id
+                                                undoDeletedBand = null
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(NomaSurfaceContainer)
+                                            .clickable { undoDeletedBand = null },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = NomaOnSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // ── 3. Selected Band Inspector & Precision Controls ──────────
-                if (selectedBand != null) {
-                    SelectedBandCard(
-                        cardStyle = cardStyle,
-                        bands = settings.bands,
-                        selectedBand = selectedBand,
-                        canAddBand = settings.bands.size < EqConstants.MAX_BANDS,
-                        canDeleteBand = settings.bands.size > 1,
-                        onSelectBand = { selectedBandId = it },
-                        onAddBandQuick = {
-                            val addedId = EqualizerState.addBand(freqHz = 1000f, gainDb = 0f)
-                            if (addedId != null) selectedBandId = addedId
-                        },
-                        onUpdateBand = { transform ->
-                            EqualizerState.updateBand(selectedBand.id, transform)
-                        },
-                        onEditNumeric = { param -> editingNumericParam = param },
-                        onDeleteBand = {
-                            val removed = EqualizerState.removeBand(selectedBand.id)
-                            if (removed != null) undoDeletedBand = removed
-                        }
-                    )
+                    // ── 3. Selected Band Inspector & Precision Controls ──────
+                    if (selectedBand != null) {
+                        SelectedBandCard(
+                            cardStyle = cardStyle,
+                            bands = settings.bands,
+                            selectedBand = selectedBand,
+                            canAddBand = settings.bands.size < EqConstants.MAX_BANDS,
+                            canDeleteBand = settings.bands.size > 1,
+                            onSelectBand = { selectedBandId = it },
+                            onAddBandQuick = {
+                                val addedId = EqualizerState.addBand(freqHz = 1000f, gainDb = 0f)
+                                if (addedId != null) selectedBandId = addedId
+                            },
+                            onUpdateBand = { transform ->
+                                EqualizerState.updateBand(selectedBand.id, transform)
+                            },
+                            onEditNumeric = { param -> editingNumericParam = param },
+                            onDeleteBand = {
+                                val removed = EqualizerState.removeBand(selectedBand.id)
+                                if (removed != null) undoDeletedBand = removed
+                            }
+                        )
+                    }
                 }
 
                 // ── 4. RTA Mode & Preamp / Headroom Card ─────────────────────
@@ -429,6 +460,7 @@ fun EqualizerScreen(
                 // ── 5. Presets Card (Flat + User Saved Presets) ──────────────
                 PresetsSectionCard(
                     cardStyle = cardStyle,
+                    activeMode = settings.mode,
                     activePresetId = settings.activePresetId,
                     isFlat = settings.isFlat,
                     userPresets = userPresets,
@@ -582,6 +614,9 @@ private fun EqualizerGraphCard(
     val rtaPreColor = NomaEqRtaPreStroke
     val bandPalette = NomaEqBandColors
     val eqAccent = NomaEqAccent
+    val sortedBandIds = remember(settings.bands) {
+        IntArray(settings.bands.size) { settings.bands[it].id }.apply { sort() }
+    }
 
     Column(
         modifier = Modifier
@@ -1041,7 +1076,7 @@ private fun EqualizerGraphCard(
                 var draggedOffset = Offset.Zero
                 for (band in settings.bands) {
                     val isSel = band.id == selectedBandId
-                    val color = bandColorFor(band.id, bandPalette)
+                    val color = bandColorFor(band.id, sortedBandIds, bandPalette)
                     val nx = EqResponse.freqToNorm(band.freqHz)
                     val x = plotLeft + nx * plotW
                     val ny = if (band.type.usesGain) {
@@ -1138,25 +1173,512 @@ private fun EqualizerGraphCard(
                 }
             }
         }
-
-        // Subtle gesture hint strip
-        Text(
-            text = "Drag node: Freq / Gain · Pinch: Q · Double-tap: 0 dB · Tap graph: +Band · Hold: Delete",
-            fontSize = 10.5.sp,
-            color = NomaOnSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
     }
 }
 
-private fun bandColorFor(bandId: Int, palette: List<Color>): Color =
-    palette[(bandId - 1).coerceAtLeast(0) % palette.size]
+// ── Mode Switcher Pill (Parametric | Graphic) ────────────────────────────────
+
+@Composable
+private fun EqModeSwitcherPill(
+    mode: EqMode,
+    onSelectMode: (EqMode) -> Unit
+) {
+    val modes = EqMode.entries
+    val selectedIndex = modes.indexOf(mode).coerceAtLeast(0)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(NomaSurfaceContainer)
+            .border(1.dp, NomaOutlineVariant.copy(alpha = 0.28f), CircleShape)
+            .padding(4.dp)
+    ) {
+        val segWidth = maxWidth / modes.size
+        val offset by animateDpAsState(
+            targetValue = segWidth * selectedIndex,
+            animationSpec = spring(
+                stiffness = Spring.StiffnessMediumLow,
+                dampingRatio = Spring.DampingRatioNoBouncy
+            ),
+            label = "eq_mode_pill"
+        )
+
+        Box(
+            modifier = Modifier
+                .offset(x = offset)
+                .width(segWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(NomaOnSurface)
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            modes.forEach { entry ->
+                val isSel = entry == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onSelectMode(entry)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = entry.label,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSel) NomaOnPrimary else NomaOnSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── 2b. 10-Band Graphic EQ Card with Embedded Live RTA + Curve ───────────────
+
+@Composable
+private fun GraphicEqualizerCard(
+    cardStyle: SurfaceCardStyle,
+    settings: EqSettings,
+    rtaFrame: RtaFrame,
+    sampleRateHz: Int,
+    onUpdateBandGain: (bandId: Int, gainDb: Float) -> Unit
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+
+    val geqMinFreq = EqConstants.GEQ_FREQUENCIES_HZ.first()
+    val geqMaxFreq = EqConstants.GEQ_FREQUENCIES_HZ.last()
+    val curveGrid = remember {
+        EqResponse.logFrequencyGrid(
+            pointCount = EqResponse.DEFAULT_CURVE_POINTS,
+            minFreqHz = geqMinFreq,
+            maxFreqHz = geqMaxFreq
+        )
+    }
+    val combinedCurveBuf = remember { FloatArray(EqResponse.DEFAULT_CURVE_POINTS) }
+
+    val combinedPath = remember { Path() }
+    val combinedFillPath = remember { Path() }
+    val rtaPostPath = remember { Path() }
+    val rtaPostFillPath = remember { Path() }
+    val rtaPeakPath = remember { Path() }
+    val rtaPrePath = remember { Path() }
+
+    var activeBandId by remember { mutableStateOf<Int?>(null) }
+
+    val currentSettings by rememberUpdatedState(settings)
+    val currentOnUpdate by rememberUpdatedState(onUpdateBandGain)
+
+    val effectivePreampDb = remember(settings.geqBands, settings.preampAuto, settings.preampManualDb, sampleRateHz) {
+        EqResponse.effectivePreampDb(settings, sampleRateHz)
+    }
+
+    val labelColorArgb = NomaOnSurfaceVariant.copy(alpha = 0.78f).toArgb()
+    val tooltipTextArgb = NomaOnPrimary.toArgb()
+    val axisPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = with(density) { 9.5.sp.toPx() }
+            typeface = Typeface.MONOSPACE
+        }
+    }
+    val tooltipPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = with(density) { 10.5.sp.toPx() }
+            typeface = Typeface.MONOSPACE
+            textAlign = Paint.Align.CENTER
+        }
+    }
+
+    val onSurfaceColor = NomaOnSurface
+    val gridLineColor = NomaOutlineVariant.copy(alpha = 0.22f)
+    val zeroLineColor = NomaOutlineVariant.copy(alpha = 0.58f)
+    val railColor = NomaOutlineVariant.copy(alpha = 0.30f)
+    val rtaFillTopColor = NomaEqRtaFillTop
+    val rtaStrokeColor = NomaEqRtaStroke
+    val rtaPreColor = NomaEqRtaPreStroke
+    val bandPalette = NomaEqBandColors
+    val eqAccent = NomaEqAccent
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(cardStyle.fillBrush)
+            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "10-Band  ·  RTA ${settings.rtaMode.label}",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = NomaOnSurfaceVariant
+            )
+            Text(
+                text = "Headroom ${formatSignedDb(effectivePreampDb)}",
+                fontSize = 11.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                color = NomaOnSurfaceVariant
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(316.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(NomaSurfaceLow)
+                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+        ) {
+            val leftPadPx = with(density) { 30.dp.toPx() }
+            val rightPadPx = with(density) { 12.dp.toPx() }
+            val topPadPx = with(density) { 18.dp.toPx() }
+            val bottomPadPx = with(density) { 26.dp.toPx() }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val plotLeft = leftPadPx
+                            val plotRight = (size.width - rightPadPx).coerceAtLeast(plotLeft + 40f)
+                            val plotTop = topPadPx
+                            val plotBottom = (size.height - bottomPadPx).coerceAtLeast(plotTop + 40f)
+                            val plotW = plotRight - plotLeft
+                            val plotH = plotBottom - plotTop
+                            val bandCount = EqConstants.GEQ_FREQUENCIES_HZ.size
+                            val colStep = plotW / bandCount.toFloat()
+
+                            fun xToBandIndex(x: Float): Int =
+                                ((x - plotLeft) / colStep).toInt().coerceIn(0, bandCount - 1)
+
+                            fun yToGain(y: Float): Float {
+                                val norm = ((y - plotTop) / plotH).coerceIn(0f, 1f)
+                                return ((0.5f - norm) * 2f * EqConstants.MAX_GAIN_DB)
+                                    .coerceIn(EqConstants.MIN_GAIN_DB, EqConstants.MAX_GAIN_DB)
+                            }
+
+                            var lastBandIdx = -1
+                            var wasSnappedZero = false
+
+                            fun applyPointer(pos: Offset) {
+                                val idx = xToBandIndex(pos.x)
+                                val band = currentSettings.geqBands.getOrNull(idx) ?: return
+                                activeBandId = band.id
+                                val rawGain = yToGain(pos.y)
+                                val snappedZero = abs(rawGain) < 0.55f
+                                if (snappedZero && (!wasSnappedZero || idx != lastBandIdx)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                lastBandIdx = idx
+                                wasSnappedZero = snappedZero
+                                val finalGain = if (snappedZero) 0f else rawGain
+                                currentOnUpdate(band.id, finalGain)
+                            }
+
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            val initIdx = xToBandIndex(down.position.x)
+                            wasSnappedZero = abs(currentSettings.geqBands.getOrNull(initIdx)?.gainDb ?: 0f) < 0.05f
+                            lastBandIdx = initIdx
+                            applyPointer(down.position)
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.firstOrNull { it.pressed }
+                                    event.changes.forEach { it.consume() }
+                                    if (pressed == null) break
+                                    applyPointer(pressed.position)
+                                }
+                            } finally {
+                                activeBandId = null
+                            }
+                        }
+                    }
+            ) {
+                val plotLeft = leftPadPx
+                val plotRight = (size.width - rightPadPx).coerceAtLeast(plotLeft + 40f)
+                val plotTop = topPadPx
+                val plotBottom = (size.height - bottomPadPx).coerceAtLeast(plotTop + 40f)
+                val plotW = plotRight - plotLeft
+                val plotH = plotBottom - plotTop
+                val zeroY = plotTop + plotH * 0.5f
+                val bandCount = EqConstants.GEQ_FREQUENCIES_HZ.size
+                val colStep = plotW / bandCount.toFloat()
+                val firstColX = plotLeft + colStep * 0.5f
+                val lastColX = plotLeft + colStep * (bandCount - 0.5f)
+                val colSpanW = (lastColX - firstColX).coerceAtLeast(1f)
+
+                fun dbToY(db: Float): Float {
+                    val norm = 0.5f - (db / (2f * EqConstants.MAX_GAIN_DB))
+                    return (plotTop + norm * plotH).coerceIn(plotTop, plotBottom)
+                }
+
+                fun rtaDbToY(rtaDb: Float): Float {
+                    val clamped = rtaDb.coerceIn(RtaBus.MIN_DB, RtaBus.MAX_DB)
+                    val norm = (RtaBus.MAX_DB - clamped) / (RtaBus.MAX_DB - RtaBus.MIN_DB)
+                    return (plotTop + norm * plotH).coerceIn(plotTop, plotBottom)
+                }
+
+                // 1. Horizontal Gain Grid Lines (+12, +6, 0, -6, -12 dB)
+                axisPaint.color = labelColorArgb
+                axisPaint.textAlign = Paint.Align.RIGHT
+                val dbMarkers = intArrayOf(12, 6, 0, -6, -12)
+                for (db in dbMarkers) {
+                    val y = dbToY(db.toFloat())
+                    drawLine(
+                        color = if (db == 0) zeroLineColor else gridLineColor,
+                        start = Offset(plotLeft, y),
+                        end = Offset(plotRight, y),
+                        strokeWidth = if (db == 0) 1.3.dp.toPx() else 0.75.dp.toPx()
+                    )
+                    val txt = if (db > 0) "+$db" else "$db"
+                    drawContext.canvas.nativeCanvas.drawText(
+                        txt,
+                        plotLeft - 5.dp.toPx(),
+                        y + 3.dp.toPx(),
+                        axisPaint
+                    )
+                }
+
+                // 2. Live RTA Spectrum aligned to the 10 octave columns (31 Hz .. 16 kHz)
+                if (settings.rtaMode != RtaMode.OFF && rtaFrame.sequence >= 0L) {
+                    val pts = RtaBus.POINT_COUNT
+                    val minRtaNorm = EqResponse.freqToNorm(geqMinFreq)
+                    val maxRtaNorm = EqResponse.freqToNorm(geqMaxFreq)
+                    val startIdx = (minRtaNorm * (pts - 1)).toInt().coerceIn(0, pts - 2)
+                    val endIdx = (maxRtaNorm * (pts - 1)).toInt().coerceIn(startIdx + 1, pts - 1)
+                    val idxSpan = (endIdx - startIdx).toFloat().coerceAtLeast(1f)
+
+                    if (settings.rtaMode == RtaMode.PRE_POST) {
+                        rtaPrePath.reset()
+                        for (i in startIdx..endIdx) {
+                            val t = (i - startIdx) / idxSpan
+                            val x = firstColX + t * colSpanW
+                            val y = rtaDbToY(rtaFrame.preDb[i])
+                            if (i == startIdx) rtaPrePath.moveTo(x, y) else rtaPrePath.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = rtaPrePath,
+                            color = rtaPreColor,
+                            style = Stroke(
+                                width = 1.1.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                        )
+                    }
+
+                    rtaPostPath.reset()
+                    rtaPostFillPath.reset()
+                    rtaPeakPath.reset()
+                    for (i in startIdx..endIdx) {
+                        val t = (i - startIdx) / idxSpan
+                        val x = firstColX + t * colSpanW
+                        val y = rtaDbToY(rtaFrame.postDb[i])
+                        val py = rtaDbToY(rtaFrame.postPeakDb[i])
+                        if (i == startIdx) {
+                            rtaPostPath.moveTo(x, y)
+                            rtaPostFillPath.moveTo(x, plotBottom)
+                            rtaPostFillPath.lineTo(x, y)
+                            rtaPeakPath.moveTo(x, py)
+                        } else {
+                            rtaPostPath.lineTo(x, y)
+                            rtaPostFillPath.lineTo(x, y)
+                            rtaPeakPath.lineTo(x, py)
+                        }
+                    }
+                    rtaPostFillPath.lineTo(lastColX, plotBottom)
+                    rtaPostFillPath.close()
+
+                    drawPath(
+                        path = rtaPostFillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(rtaFillTopColor, Color.Transparent),
+                            startY = plotTop,
+                            endY = plotBottom
+                        )
+                    )
+                    drawPath(
+                        path = rtaPostPath,
+                        color = rtaStrokeColor,
+                        style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    drawPath(
+                        path = rtaPeakPath,
+                        color = rtaStrokeColor.copy(alpha = 0.30f),
+                        style = Stroke(width = 0.85.dp.toPx())
+                    )
+                }
+
+                // 3. Combined Summed EQ Response Curve Behind the Faders
+                EqResponse.computeCombinedCurveDb(
+                    bands = settings.geqBands,
+                    frequenciesHz = curveGrid,
+                    sampleRateHz = sampleRateHz,
+                    preampOffsetDb = 0f,
+                    out = combinedCurveBuf
+                )
+                combinedPath.reset()
+                combinedFillPath.reset()
+                for (i in curveGrid.indices) {
+                    val x = firstColX + (i.toFloat() / (curveGrid.size - 1)) * colSpanW
+                    val y = dbToY(combinedCurveBuf[i])
+                    if (i == 0) {
+                        combinedPath.moveTo(x, y)
+                        combinedFillPath.moveTo(x, zeroY)
+                        combinedFillPath.lineTo(x, y)
+                    } else {
+                        combinedPath.lineTo(x, y)
+                        combinedFillPath.lineTo(x, y)
+                    }
+                }
+                combinedFillPath.lineTo(lastColX, zeroY)
+                combinedFillPath.close()
+
+                drawPath(
+                    path = combinedFillPath,
+                    color = onSurfaceColor.copy(alpha = if (settings.enabled) 0.07f else 0.03f)
+                )
+                drawPath(
+                    path = combinedPath,
+                    color = if (settings.enabled) onSurfaceColor.copy(alpha = 0.72f) else onSurfaceColor.copy(alpha = 0.30f),
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+
+                // 4. 10 Vertical Fader Columns + Bottom Frequency Labels
+                axisPaint.color = labelColorArgb
+                axisPaint.textAlign = Paint.Align.CENTER
+                var activeBand: EqBand? = null
+                var activeOffset = Offset.Zero
+
+                settings.geqBands.forEachIndexed { idx, band ->
+                    val x = plotLeft + colStep * (idx + 0.5f)
+                    val y = dbToY(band.gainDb)
+                    val isDragging = band.id == activeBandId
+                    val shade = bandPalette.getOrElse(idx) { onSurfaceColor }
+
+                    // Vertical rail
+                    drawLine(
+                        color = railColor,
+                        start = Offset(x, plotTop),
+                        end = Offset(x, plotBottom),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    // Center-out active gain bar
+                    if (abs(band.gainDb) > 0.05f) {
+                        drawLine(
+                            color = if (isDragging) eqAccent else shade.copy(alpha = if (settings.enabled) 0.85f else 0.35f),
+                            start = Offset(x, zeroY),
+                            end = Offset(x, y),
+                            strokeWidth = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Thumb handle
+                    val thumbR = if (isDragging) 8.5.dp.toPx() else 6.5.dp.toPx()
+                    if (isDragging) {
+                        activeBand = band
+                        activeOffset = Offset(x, y)
+                        drawCircle(
+                            color = eqAccent.copy(alpha = 0.24f),
+                            radius = thumbR + 5.dp.toPx(),
+                            center = Offset(x, y)
+                        )
+                    }
+                    drawCircle(
+                        color = if (isDragging) eqAccent else shade,
+                        radius = thumbR,
+                        center = Offset(x, y)
+                    )
+                    if (isDragging) {
+                        drawCircle(
+                            color = onSurfaceColor,
+                            radius = thumbR,
+                            center = Offset(x, y),
+                            style = Stroke(width = 1.4.dp.toPx())
+                        )
+                    }
+
+                    // Bottom frequency label
+                    val freqLabel = EqConstants.GEQ_LABELS.getOrElse(idx) { "${band.freqHz.roundToInt()}" }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        freqLabel,
+                        x,
+                        size.height - 7.dp.toPx(),
+                        axisPaint
+                    )
+                }
+
+                // 5. Floating Readout Pill Only While Actively Dragging a Fader
+                val dragging = activeBand
+                if (dragging != null) {
+                    val info = "${formatFreq(dragging.freqHz)} · ${formatSignedDb(dragging.gainDb)}"
+                    val pillW = tooltipPaint.measureText(info) + 18.dp.toPx()
+                    val pillH = 22.dp.toPx()
+                    val pillX = (activeOffset.x - pillW / 2f).coerceIn(plotLeft, plotRight - pillW)
+                    val aboveY = activeOffset.y - 18.dp.toPx() - pillH
+                    val pillY = if (aboveY >= plotTop) aboveY else activeOffset.y + 18.dp.toPx()
+
+                    drawRoundRect(
+                        color = onSurfaceColor.copy(alpha = 0.92f),
+                        topLeft = Offset(pillX, pillY),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillH / 2f, pillH / 2f)
+                    )
+                    tooltipPaint.color = tooltipTextArgb
+                    drawContext.canvas.nativeCanvas.drawText(
+                        info,
+                        pillX + pillW / 2f,
+                        pillY + pillH * 0.68f,
+                        tooltipPaint
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Maps bands in ascending [EqBand.id] order (Band 1 -> Band N) smoothly across the full
+ * lightest-to-darkest [palette] ramp without modulo wrap-around.
+ */
+private fun bandColorFor(bandId: Int, sortedBandIds: IntArray, palette: List<Color>): Color {
+    if (palette.isEmpty()) return Color.Gray
+    if (palette.size == 1 || sortedBandIds.size <= 1) return palette.first()
+    var rank = sortedBandIds.binarySearch(bandId)
+    if (rank < 0) rank = (bandId - 1).coerceIn(0, sortedBandIds.lastIndex)
+    val t = (rank.toFloat() / (sortedBandIds.size - 1).toFloat()).coerceIn(0f, 1f)
+    val scaled = t * (palette.size - 1)
+    val lo = scaled.toInt().coerceIn(0, palette.lastIndex)
+    val hi = (lo + 1).coerceAtMost(palette.lastIndex)
+    val frac = (scaled - lo).coerceIn(0f, 1f)
+    return lerp(palette[lo], palette[hi], frac)
+}
 
 /** Picks ink or white for the band numeral based on the node's luminance. */
 private fun nodeLabelColorFor(fill: Color): Color =
-    if (fill.luminance() > 0.45f) Color(0xFF1B1C1C) else Color.White
+    if (fill.luminance() > 0.40f) NomaEqNodeDarkInk else NomaEqNodeLightInk
 
 // ── 3. Selected Band Inspector Card ──────────────────────────────────────────
 
@@ -1175,6 +1697,10 @@ private fun SelectedBandCard(
 ) {
     val bandPalette = NomaEqBandColors
     val accent = NomaEqAccent
+    val orderedBands = remember(bands) { bands.sortedBy { it.id } }
+    val sortedBandIds = remember(orderedBands) {
+        IntArray(orderedBands.size) { orderedBands[it].id }
+    }
 
     Column(
         modifier = Modifier
@@ -1193,9 +1719,9 @@ private fun SelectedBandCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            bands.forEach { band ->
+            orderedBands.forEach { band ->
                 val isSelected = band.id == selectedBand.id
-                val dotColor = if (isSelected) NomaOnPrimary else bandColorFor(band.id, bandPalette)
+                val dotColor = if (isSelected) accent else bandColorFor(band.id, sortedBandIds, bandPalette)
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -1514,8 +2040,8 @@ private fun AnalyzerAndPreampCard(
 ) {
     val rtaModes = RtaMode.entries
     val selectedRtaIndex = rtaModes.indexOf(settings.rtaMode).coerceAtLeast(0)
-    val autoDb = remember(settings.bands, sampleRateHz) {
-        EqResponse.computeAutoPreampDb(settings.bands, sampleRateHz)
+    val autoDb = remember(settings.mode, settings.bands, settings.geqBands, sampleRateHz) {
+        EqResponse.computeAutoPreampDb(settings.activeBands, sampleRateHz)
     }
     val totalPreampDb = remember(autoDb, settings.preampAuto, settings.preampManualDb) {
         (if (settings.preampAuto) autoDb else 0f) + settings.preampManualDb
@@ -1719,6 +2245,7 @@ private fun AnalyzerAndPreampCard(
 @Composable
 private fun PresetsSectionCard(
     cardStyle: SurfaceCardStyle,
+    activeMode: EqMode,
     activePresetId: String?,
     isFlat: Boolean,
     userPresets: List<EqPreset>,
@@ -1800,7 +2327,11 @@ private fun PresetsSectionCard(
                         color = NomaOnSurface
                     )
                     Text(
-                        text = "8 bands · 0.0 dB neutral response",
+                        text = if (activeMode == EqMode.GRAPHIC) {
+                            "10 bands · 0.0 dB neutral response"
+                        } else {
+                            "8 bands · 0.0 dB neutral response"
+                        },
                         fontSize = 11.sp,
                         color = NomaOnSurfaceVariant
                     )
@@ -1848,7 +2379,7 @@ private fun PresetsSectionCard(
                         )
                         val activeCount = preset.bands.count { it.isEffectivelyActive }
                         Text(
-                            text = "${preset.bands.size} bands · $activeCount active",
+                            text = "${preset.mode.shortLabel} · ${preset.bands.size} bands · $activeCount active",
                             fontSize = 11.sp,
                             color = NomaOnSurfaceVariant
                         )

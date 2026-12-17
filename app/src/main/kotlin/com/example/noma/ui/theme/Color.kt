@@ -145,23 +145,34 @@ val NomaAmoledSwatch = AmoledNomaPalette.background
 val NomaAmoledSwatchBorder = AmoledNomaPalette.outlineVariant
 val NomaDestructive = Color(0xFFE53935)
 
-// Parametric Equalizer band nodes: restrained graphite ramp (repeats across bands).
-// Band identity comes from the node numeral, not hue; the selected band gets the
-// single sage accent below so the graph stays calm against the paper/charcoal shell.
+// Parametric Equalizer band nodes: 10-step monotonic warm graphite ramp
+// ordered strictly from lightest (Band 1) to darkest (Band 10) with no wrap-around.
+// Band identity comes from the node numeral + lightness step; the selected band gets
+// the single sage accent below so the graph stays calm against the paper/charcoal shell.
 private val LightEqBandColors: List<Color> = listOf(
-    Color(0xFF6B665E), // Warm graphite, lightest
-    Color(0xFF5C574F),
-    Color(0xFF4D4841),
-    Color(0xFF3E3A34),
-    Color(0xFF2F2C27)  // Near-ink, darkest
+    Color(0xFFA39D93), // Band 1: Lightest warm stone
+    Color(0xFF948E85), // Band 2
+    Color(0xFF857F77), // Band 3
+    Color(0xFF767169), // Band 4
+    Color(0xFF67625B), // Band 5
+    Color(0xFF58544E), // Band 6
+    Color(0xFF4A4641), // Band 7
+    Color(0xFF3C3934), // Band 8
+    Color(0xFF2E2B27), // Band 9
+    Color(0xFF201E1B)  // Band 10: Darkest near-ink
 )
 
 private val DarkEqBandColors: List<Color> = listOf(
-    Color(0xFFD6D2CA), // Warm graphite, lightest
-    Color(0xFFBDB8B0),
-    Color(0xFFA49F97),
-    Color(0xFF8B867E),
-    Color(0xFF726D66)  // Darkest
+    Color(0xFFE8E4DC), // Band 1: Lightest warm alabaster
+    Color(0xFFD8D3CB), // Band 2
+    Color(0xFFC7C2BA), // Band 3
+    Color(0xFFB6B1A9), // Band 4
+    Color(0xFFA5A098), // Band 5
+    Color(0xFF948F88), // Band 6
+    Color(0xFF837E78), // Band 7
+    Color(0xFF726E68), // Band 8
+    Color(0xFF625E59), // Band 9
+    Color(0xFF524E4A)  // Band 10: Darkest warm slate
 )
 
 val NomaEqBandColors: List<Color>
@@ -169,6 +180,9 @@ val NomaEqBandColors: List<Color>
         NomaThemeMode.LIGHT -> LightEqBandColors
         NomaThemeMode.DARK, NomaThemeMode.AMOLED -> DarkEqBandColors
     }
+
+val NomaEqNodeDarkInk = Color(0xFF1B1C1C)
+val NomaEqNodeLightInk = Color(0xFFFFFFFF)
 
 /** Selected-band halo, outline, and individual response curve. Matches the RTA sage. */
 val NomaEqAccent: Color

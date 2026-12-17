@@ -13,6 +13,12 @@ enum class EqFilterType(val label: String, val shortLabel: String, val usesGain:
 }
 
 @Serializable
+enum class EqMode(val label: String, val shortLabel: String) {
+    PARAMETRIC("Parametric", "PEQ"),
+    GRAPHIC("Graphic", "GEQ")
+}
+
+@Serializable
 enum class RtaMode(val label: String) {
     OFF("Off"),
     POST("Post-EQ"),
@@ -49,23 +55,29 @@ data class EqPreset(
     val name: String,
     val bands: List<EqBand>,
     val preampAuto: Boolean = true,
-    val preampManualDb: Float = 0f
+    val preampManualDb: Float = 0f,
+    val mode: EqMode = EqMode.PARAMETRIC
 )
 
 @Serializable
 data class EqSettings(
     val enabled: Boolean = false,
+    val mode: EqMode = EqMode.PARAMETRIC,
     val bands: List<EqBand> = EqConstants.defaultBands(),
+    val geqBands: List<EqBand> = EqConstants.defaultGeqBands(),
     val preampAuto: Boolean = true,
     val preampManualDb: Float = 0f,
     val rtaMode: RtaMode = RtaMode.POST,
     val activePresetId: String? = EqConstants.PRESET_FLAT_ID
 ) {
+    val activeBands: List<EqBand>
+        get() = if (mode == EqMode.GRAPHIC) geqBands else bands
+
     val activeBandCount: Int
-        get() = bands.count { it.isEffectivelyActive }
+        get() = activeBands.count { it.isEffectivelyActive }
 
     val isFlat: Boolean
-        get() = bands.none { it.isEffectivelyActive }
+        get() = activeBands.none { it.isEffectivelyActive }
 
     fun sanitized(): EqSettings {
         val usedIds = HashSet<Int>()
@@ -78,8 +90,15 @@ data class EqSettings(
             }
             clean.copy(id = finalId)
         }
+        val cleanedGeq = EqConstants.defaultGeqBands().mapIndexed { index, template ->
+            val existing = geqBands.firstOrNull { it.id == template.id } ?: geqBands.getOrNull(index)
+            val gain = existing?.gainDb?.takeIf { it.isFinite() }
+                ?.coerceIn(EqConstants.MIN_GAIN_DB, EqConstants.MAX_GAIN_DB) ?: 0f
+            template.copy(gainDb = gain)
+        }
         return copy(
             bands = if (cleanedBands.isEmpty()) EqConstants.defaultBands() else cleanedBands,
+            geqBands = cleanedGeq,
             preampManualDb = preampManualDb.takeIf { it.isFinite() }
                 ?.coerceIn(EqConstants.MIN_PREAMP_DB, EqConstants.MAX_PREAMP_DB) ?: 0f
         )
@@ -103,6 +122,15 @@ object EqConstants {
     const val MAX_PREAMP_DB = 12f
 
     const val PRESET_FLAT_ID = "builtin_flat"
+    const val GEQ_BAND_Q = 1.41f
+
+    val GEQ_FREQUENCIES_HZ: List<Float> = listOf(
+        31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f
+    )
+
+    val GEQ_LABELS: List<String> = listOf(
+        "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"
+    )
 
     fun defaultBands(): List<EqBand> = listOf(
         EqBand(id = 1, type = EqFilterType.LOW_SHELF, freqHz = 60f, gainDb = 0f, q = 0.71f, enabled = true),
@@ -114,4 +142,15 @@ object EqConstants {
         EqBand(id = 7, type = EqFilterType.HIGH_SHELF, freqHz = 12000f, gainDb = 0f, q = 0.71f, enabled = true),
         EqBand(id = 8, type = EqFilterType.PEAK, freqHz = 16000f, gainDb = 0f, q = 1.0f, enabled = true)
     )
+
+    fun defaultGeqBands(): List<EqBand> = GEQ_FREQUENCIES_HZ.mapIndexed { idx, freq ->
+        EqBand(
+            id = idx + 1,
+            type = EqFilterType.PEAK,
+            freqHz = freq,
+            gainDb = 0f,
+            q = GEQ_BAND_Q,
+            enabled = true
+        )
+    }
 }

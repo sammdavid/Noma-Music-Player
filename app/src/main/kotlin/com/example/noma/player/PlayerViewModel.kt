@@ -27,6 +27,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.noma.audio.eq.EqBand
 import com.example.noma.audio.eq.EqFilterType
+import com.example.noma.audio.eq.EqMode
 import com.example.noma.audio.eq.EqPreset
 import com.example.noma.audio.eq.EqSettings
 import com.example.noma.audio.eq.EqualizerState
@@ -172,6 +173,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val eqUserPresets: StateFlow<List<EqPreset>> = EqualizerState.userPresets
 
     fun setEqEnabled(enabled: Boolean) = EqualizerState.setEnabled(enabled)
+    fun setEqMode(mode: EqMode) = EqualizerState.setMode(mode)
+    fun updateEqGeqBandGain(bandId: Int, gainDb: Float) = EqualizerState.updateGeqBandGain(bandId, gainDb)
     fun setEqRtaMode(mode: RtaMode) = EqualizerState.setRtaMode(mode)
     fun setEqPreamp(auto: Boolean, manualDb: Float) = EqualizerState.setPreamp(auto, manualDb)
     fun updateEqBand(bandId: Int, transform: (EqBand) -> EqBand) = EqualizerState.updateBand(bandId, transform)

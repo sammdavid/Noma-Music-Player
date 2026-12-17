@@ -1720,15 +1720,15 @@ private fun EqualizerSectionCard(
         }
     }
 
-    val statusSubtitle = remember(settings.enabled, settings.bands, settings.isFlat, activePresetName) {
+    val statusSubtitle = remember(settings.enabled, settings.mode, settings.bands, settings.geqBands, settings.isFlat, activePresetName) {
         if (!settings.enabled) {
             "Off · Bypassed"
         } else if (settings.isFlat) {
-            "${settings.bands.size} bands · Flat"
+            "${settings.mode.shortLabel} · ${settings.activeBands.size} bands · Flat"
         } else {
             val activeCount = settings.activeBandCount
             val bandWord = if (activeCount == 1) "band" else "bands"
-            "${activePresetName ?: "Custom"} · $activeCount $bandWord active"
+            "${settings.mode.shortLabel} · ${activePresetName ?: "Custom"} · $activeCount $bandWord active"
         }
     }
 

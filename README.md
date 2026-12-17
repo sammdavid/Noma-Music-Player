@@ -30,8 +30,9 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 
 ### Local Hi-Fi Playback & Player Experience
 - **Background Playback & MediaSession:** Powered by AndroidX Media3 (`ExoPlayer` + `MediaSessionService`) with lock screen controls, headset/Bluetooth transport support, and audio output device switching.
-- **Dual-Mode Now Playing:** Seamlessly morphs between **Normal** and full-bleed **Immersive** mode with an ambient blurred artwork backdrop, live 52-bar waveform scrubber, and plain audio spec readout (codec, bit depth, sample rate).
-- **Synchronized Lyrics:** Automatic `.lrc` / synced & plain lyrics overlay via embedded tags and LRCLIB, with tap-to-seek lyrics lines.
+- **Dual-Mode Now Playing:** Seamlessly morphs between **Normal** and full-bleed **Immersive** mode with an ambient blurred artwork backdrop, live 52-bar waveform scrubber, and plain audio spec readout (codec, bit depth, sample rate, active EQ marker).
+- **10-Band Parametric & Graphic Equalizer + Live RTA:** Switch seamlessly between a **Parametric EQ** (up to 10 draggable 64-bit RBJ biquad bands: Bell, Low/High Shelf, Low/High Cut with pinch-to-Q and tap-to-type precision) and a **10-Band Graphic EQ** (`31 Hz–16 kHz`, `±18 dB` with magnetic `0 dB` snap), backed by a **4096-point Real-Time Analyzer** (`Off` / `Post-EQ` / `Pre + Post` ghost trace), auto-headroom preamp, and custom saved presets.
+- **Synchronized Lyrics:** Automatic `.lrc` / synced & plain lyrics overlay via embedded tags and LRCLIB, with a unified dark/AMOLED backdrop across all themes and tap-to-seek lyrics lines.
 - **Floating Morphing Dock:** Glassmorphic navigation bar and mini-player that smoothly merges on scroll, plus swipe-to-dismiss & pause on collection pages.
 
 ### Library, Playlists & Metadata
@@ -46,8 +47,10 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 - **Unified Artist & Album Pages:** View local or online Deezer artists with a compact 2×2 **Discography** grid (`View All`), online **Top 5 Tracks** previews, track-disambiguated artist portraits, and verified **Artist About** bios via MusicBrainz, Wikidata, and Wikipedia.
 - **Playlist Recommendations:** Discover similar tracks directly inside playlists powered by ListenBrainz + Deezer previews.
 
-### Personalization
-- **Three Built-In Themes:** **Light** (warm paper), **Dark**, and true **AMOLED** black—switchable live from Profile settings.
+### Personalization & Connectivity
+- **Three Built-In Themes:** **Light** (warm paper), **Dark**, and true **AMOLED** black—switchable live from a unified segmented control on Profile.
+- **PC Connect (Companion Server):** Built-in LAN/USB HTTP & NSD companion server with 6-digit PIN pairing, bearer-token auth, range audio streaming, track uploads, and remote desktop playback handoff.
+- **In-App GitHub Updates:** Built-in release checker with cooldown, skip-version support, and direct APK download from GitHub Releases.
 
 ---
 

@@ -81,6 +81,21 @@ object EqualizerState {
         updateSettings { it.copy(enabled = enabled) }
     }
 
+    fun setMode(mode: EqMode) {
+        updateSettings { it.copy(mode = mode) }
+    }
+
+    fun updateGeqBandGain(bandId: Int, gainDb: Float) {
+        val clamped = gainDb.takeIf { it.isFinite() }
+            ?.coerceIn(EqConstants.MIN_GAIN_DB, EqConstants.MAX_GAIN_DB) ?: 0f
+        updateSettings { current ->
+            val updated = current.geqBands.map { b ->
+                if (b.id == bandId) b.copy(gainDb = clamped) else b
+            }
+            current.copy(geqBands = updated, activePresetId = null)
+        }
+    }
+
     fun setRtaMode(mode: RtaMode) {
         updateSettings { it.copy(rtaMode = mode) }
     }
@@ -153,13 +168,22 @@ object EqualizerState {
     }
 
     fun resetToFlat() {
-        updateSettings {
-            it.copy(
-                bands = EqConstants.defaultBands(),
-                preampAuto = true,
-                preampManualDb = 0f,
-                activePresetId = EqConstants.PRESET_FLAT_ID
-            )
+        updateSettings { current ->
+            if (current.mode == EqMode.GRAPHIC) {
+                current.copy(
+                    geqBands = EqConstants.defaultGeqBands(),
+                    preampAuto = true,
+                    preampManualDb = 0f,
+                    activePresetId = EqConstants.PRESET_FLAT_ID
+                )
+            } else {
+                current.copy(
+                    bands = EqConstants.defaultBands(),
+                    preampAuto = true,
+                    preampManualDb = 0f,
+                    activePresetId = EqConstants.PRESET_FLAT_ID
+                )
+            }
         }
     }
 
@@ -169,13 +193,24 @@ object EqualizerState {
             return
         }
         val preset = _userPresets.value.firstOrNull { it.id == presetId } ?: return
-        updateSettings {
-            it.copy(
-                bands = preset.bands.map { b -> b.sanitized() },
-                preampAuto = preset.preampAuto,
-                preampManualDb = preset.preampManualDb,
-                activePresetId = preset.id
-            )
+        updateSettings { current ->
+            if (preset.mode == EqMode.GRAPHIC) {
+                current.copy(
+                    mode = EqMode.GRAPHIC,
+                    geqBands = preset.bands.map { b -> b.sanitized() },
+                    preampAuto = preset.preampAuto,
+                    preampManualDb = preset.preampManualDb,
+                    activePresetId = preset.id
+                )
+            } else {
+                current.copy(
+                    mode = EqMode.PARAMETRIC,
+                    bands = preset.bands.map { b -> b.sanitized() },
+                    preampAuto = preset.preampAuto,
+                    preampManualDb = preset.preampManualDb,
+                    activePresetId = preset.id
+                )
+            }
         }
     }
 
@@ -186,9 +221,10 @@ object EqualizerState {
         val preset = EqPreset(
             id = "user_${UUID.randomUUID()}",
             name = cleanName,
-            bands = snap.bands,
+            bands = snap.activeBands,
             preampAuto = snap.preampAuto,
-            preampManualDb = snap.preampManualDb
+            preampManualDb = snap.preampManualDb,
+            mode = snap.mode
         )
         val updatedList = _userPresets.value + preset
         _userPresets.value = updatedList

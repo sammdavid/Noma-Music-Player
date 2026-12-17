@@ -1,17 +1,22 @@
 package com.example.noma.audio
 
+import androidx.compose.ui.graphics.luminance
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import com.example.noma.audio.eq.EqBand
 import com.example.noma.audio.eq.EqAudioProcessor
 import com.example.noma.audio.eq.EqConstants
 import com.example.noma.audio.eq.EqFilterType
+import com.example.noma.audio.eq.EqMode
 import com.example.noma.audio.eq.EqPreset
 import com.example.noma.audio.eq.EqResponse
 import com.example.noma.audio.eq.EqSettings
 import com.example.noma.audio.eq.EqualizerState
 import com.example.noma.audio.rta.RtaAnalyzer
 import com.example.noma.audio.rta.RtaBus
+import com.example.noma.ui.theme.NomaEqBandColors
+import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.applyNomaThemeMode
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,5 +255,78 @@ class ParametricEqTest {
         assertTrue("Expected peak near index $expectedIdx but got $maxIdx", abs(maxIdx - expectedIdx) <= 2)
         assertTrue("Expected peak near 0 dBFS, got $maxDb dBFS", maxDb > -3.5f)
         assertFalse(maxDb.isNaN())
+    }
+
+    @Test
+    fun eqBandColorsProgressStrictlyFromLightestToDarkestInAllThemes() {
+        for (mode in NomaThemeMode.entries) {
+            applyNomaThemeMode(mode)
+            val ramp = NomaEqBandColors
+            assertEquals("Expected 10-band ramp in $mode", EqConstants.MAX_BANDS, ramp.size)
+            for (i in 0 until ramp.lastIndex) {
+                val lighter = ramp[i].luminance()
+                val darker = ramp[i + 1].luminance()
+                assertTrue(
+                    "Band ${i + 1} (lum=$lighter) must be lighter than Band ${i + 2} (lum=$darker) in $mode",
+                    lighter > darker
+                )
+            }
+        }
+        applyNomaThemeMode(NomaThemeMode.LIGHT)
+    }
+
+    @Test
+    fun graphicEqModeIsolationLegacyDecodeAndProcessorSwitching() {
+        // 1. Legacy JSON without mode/geqBands decodes cleanly to PARAMETRIC + 10 flat GEQ bands
+        val legacyJson = """{"enabled":true,"bands":[{"id":1,"type":"PEAK","freqHz":1000.0,"gainDb":4.0,"q":1.0,"enabled":true}]}"""
+        val decoded = EqualizerState.decodeSettingsJson(legacyJson)
+        assertEquals(EqMode.PARAMETRIC, decoded.mode)
+        assertEquals(10, decoded.geqBands.size)
+        assertTrue(decoded.geqBands.all { it.gainDb == 0f && it.type == EqFilterType.PEAK })
+
+        // 2. Switching between PARAMETRIC and GRAPHIC keeps both curves isolated
+        val geqBoosted = decoded.copy(
+            mode = EqMode.GRAPHIC,
+            geqBands = decoded.geqBands.map { b ->
+                if (b.freqHz == 1000f) b.copy(gainDb = -6f) else b
+            }
+        ).sanitized()
+        assertEquals(4f, geqBoosted.bands.first().gainDb, 1e-4f)
+        assertEquals(-6f, geqBoosted.activeBands.first { it.freqHz == 1000f }.gainDb, 1e-4f)
+
+        // 3. EqAudioProcessor switches cleanly from PEQ (+4 dB @ 1kHz) to GEQ (-6 dB @ 1kHz)
+        var snap = geqBoosted.copy(preampAuto = false, preampManualDb = 0f)
+        val processor = EqAudioProcessor(settingsProvider = { snap }, onSampleRateConfigured = {})
+        val sr = 48_000
+        processor.configure(AudioProcessor.AudioFormat(sr, 2, C.ENCODING_PCM_FLOAT))
+        processor.flush()
+
+        val frames = sr / 2
+        val amp = 0.25f
+        val buf = ByteBuffer.allocate(frames * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (n in 0 until frames) {
+            val s = (amp * sin(2.0 * PI * 1000.0 * n / sr)).toFloat()
+            buf.putFloat(s)
+            buf.putFloat(s)
+        }
+        buf.flip()
+        processor.queueInput(buf)
+        val out = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+        var inSumSq = 0.0
+        var outSumSq = 0.0
+        var count = 0
+        for (n in 0 until frames) {
+            val l = out.getFloat()
+            out.getFloat()
+            assertTrue(l.isFinite())
+            if (n >= frames / 2) {
+                val orig = amp * sin(2.0 * PI * 1000.0 * n / sr)
+                inSumSq += orig * orig
+                outSumSq += l.toDouble() * l.toDouble()
+                count++
+            }
+        }
+        val measuredDb = 20.0 * log10(sqrt(outSumSq / count) / sqrt(inSumSq / count))
+        assertEquals(-6.0, measuredDb, 0.2)
     }
 }

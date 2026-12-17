@@ -27,3 +27,4 @@ NOMA works completely offline for local music playback. When connected to the in
 - **MusicBrainz** (`https://musicbrainz.org/ws/2`), **Wikidata** (`https://www.wikidata.org`), and **Wikipedia REST API** (`https://en.wikipedia.org/api/rest_v1`) — Verified artist biographies ("About"), origin, active years, and genre tags.
 - **ListenBrainz** (`https://api.listenbrainz.org`) — Similar-artist recommendations in playlists.
 - **LRCLIB** (`https://lrclib.net`) — Synchronized (`.lrc`) and plain lyrics lookup.
+- **iTunes / Apple Music Search** (`https://itunes.apple.com`), **Cover Art Archive** (`https://coverartarchive.org`), and **TheAudioDB** (`https://www.theaudiodb.com`) — Optional tag and cover art suggestions inside Metadata Utility.
