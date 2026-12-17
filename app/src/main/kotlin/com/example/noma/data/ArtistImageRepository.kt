@@ -4,6 +4,10 @@ import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -30,6 +34,8 @@ object ArtistImageRepository {
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private val prefsPreloaded = AtomicBoolean(false)
     private val requestSemaphore = Semaphore(permits = 3)
+    private val _cacheVersion = MutableStateFlow(0)
+    val cacheVersion: StateFlow<Int> = _cacheVersion.asStateFlow()
 
     private sealed interface FetchOutcome {
         data class Found(val url: String) : FetchOutcome
@@ -48,11 +54,17 @@ object ArtistImageRepository {
         withContext(Dispatchers.IO) {
             if (!prefsPreloaded.compareAndSet(false, true)) return@withContext
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            var loadedAny = false
             prefs.all.forEach { (k, v) ->
                 val str = v as? String
                 if (!str.isNullOrBlank()) {
-                    memoryCache.putIfAbsent(k, str)
+                    if (memoryCache.putIfAbsent(k, str) == null) {
+                        loadedAny = true
+                    }
                 }
+            }
+            if (loadedAny) {
+                _cacheVersion.update { it + 1 }
             }
         }
     }
@@ -115,6 +127,7 @@ object ArtistImageRepository {
                                 .edit()
                                 .putString(key, outcome.url)
                                 .apply()
+                            _cacheVersion.update { it + 1 }
                             outcome.url
                         }
                         FetchOutcome.NotFound -> {

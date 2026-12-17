@@ -16,5 +16,8 @@ class ArtistUtilsTest {
     fun primaryArtistNames_ignoresFeaturedArtists() {
         assertEquals(listOf("Main Artist"), primaryArtistNames("Main Artist feat. Guest A, Guest B"))
         assertEquals(listOf("Artist A", "Artist B"), primaryArtistNames("Artist A, Artist B featuring Guest C"))
+        assertEquals(listOf("Main Artist"), primaryArtistNames("Main Artist (feat. Guest A)"))
+        assertEquals(listOf("Main Artist"), primaryArtistNames("Main Artist [ft. Guest A]"))
+        assertEquals(listOf("Little Feat"), primaryArtistNames("Little Feat"))
     }
 }

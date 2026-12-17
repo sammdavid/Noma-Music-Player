@@ -1,7 +1,7 @@
 package com.example.noma.data
 
 private val ArtistSplitRegex = Regex("""(?i)(?:\s+(?:feat\.?|ft\.?|featuring|x)\s+|[,;/])""")
-private val FeatureSplitRegex = Regex("""(?i)\s+(?:feat\.?|ft\.?|featuring)\s+""")
+private val FeatureSplitRegex = Regex("""(?i)(?:\s*[\(\[]\s*|\s+)(?:feat\.?|ft\.?|featuring)\s+""")
 
 /**
  * Splits a multi-artist credit string (e.g. "Jay, Jaz", "Jay feat. Jaz", "Jay x Jaz")
