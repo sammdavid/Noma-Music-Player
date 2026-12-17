@@ -116,11 +116,12 @@ fun AppUpdateDialog(
                         .padding(12.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Text(
-                        text = release.releaseNotes,
+                    MarkdownText(
+                        markdown = release.releaseNotes,
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp,
-                        color = NomaOnSurfaceVariant
+                        color = NomaOnSurfaceVariant,
+                        headingColor = NomaOnSurface
                     )
                 }
             }
