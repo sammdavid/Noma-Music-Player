@@ -13,6 +13,11 @@ android {
     targetSdk = 36
     versionCode = 2
     versionName = "1.1.0"
+
+    // The bundled yt-dlp runtime (Python + FFmpeg) adds ~50 MB per ABI, so the APK ships arm64-v8a only.
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   buildTypes {
@@ -73,6 +78,10 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.coil.compose)
   implementation(libs.kyant.taglib)
+
+  // yt-dlp audio acquisition runtime (Python + FFmpeg + yt-dlp bundled in the library)
+  implementation(libs.youtubedl.library)
+  implementation(libs.youtubedl.ffmpeg)
 
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)

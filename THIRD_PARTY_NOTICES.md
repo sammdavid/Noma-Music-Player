@@ -15,6 +15,7 @@ NOMA is licensed under the **GNU General Public License v3.0 (GPL-3.0)** (see [L
 | **Coil Compose** | `io.coil-kt:coil-compose` | Apache-2.0 | Asynchronous album art and remote portrait loading & caching. |
 | **Kotlinx Serialization & Coroutines** | `org.jetbrains.kotlinx:kotlinx-serialization-json`, `kotlinx-coroutines-*` | Apache-2.0 | Navigation serialization and asynchronous I/O. |
 | **TagLib (Android)** | `io.github.kyant0:taglib` | LGPL-2.1 / MPL-1.1 | On-device audio metadata reading and tag/cover art editing. |
+| **youtubedl-android** | `io.github.junkfood02.youtubedl-android:library:0.18.1`, `:ffmpeg:0.17.2` | GPL-3.0 | Bundled Python runtime, FFmpeg binary, and yt-dlp script used only for user-initiated audio acquisition (yt-dlp itself is Unlicense; FFmpeg binary licensing depends on build flags). |
 | **Plus Jakarta Sans** | Bundled font (`res/font/plus_jakarta_sans.ttf`) | SIL Open Font License 1.1 | Primary UI typography. |
 
 ---

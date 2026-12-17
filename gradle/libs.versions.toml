@@ -18,6 +18,8 @@ kotlin = "2.3.20"
 kotlinxSerializationJson = "1.9.0"
 nav3Core = "1.0.1"
 lifecycleViewmodelNav3 = "2.10.0"
+youtubedlAndroid = "0.18.1"
+youtubedlFfmpeg = "0.17.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -48,6 +50,8 @@ androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "medi
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kyant-taglib = { module = "io.github.kyant0:taglib", version.ref = "taglib" }
+youtubedl-library = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedlAndroid" }
+youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedlFfmpeg" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

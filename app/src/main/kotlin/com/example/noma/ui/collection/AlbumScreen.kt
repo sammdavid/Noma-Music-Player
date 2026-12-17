@@ -68,6 +68,7 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.DeezerAlbumDetail
 import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.MediaSource
+import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.sortedByAlbumTrackOrder
@@ -415,7 +416,8 @@ fun AlbumScreen(
                             showArtwork = false,
                             showAlbumInSubtitle = false,
                             horizontalMargin = HorizontalMargin,
-                            onTogglePreview = { playerViewModel?.togglePreview(track) }
+                            onTogglePreview = { playerViewModel?.togglePreview(track) },
+                            onAcquire = { onNavigate(track.toAcquireScreen()) }
                         )
                     }
                 }

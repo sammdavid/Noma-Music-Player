@@ -45,6 +45,7 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 ### Optional Online Discovery & Rich Artist Profiles *(No API Keys or Login)*
 - **Online Discovery & 30s Previews:** Dedicated **Search** tab powered by Deezer's public API with recent search history, trending chart tracks, `All | Tracks | Albums | Artists` tabs, pagination, and inline 30-second previews that pause local playback without touching your main queue.
 - **Unified Artist & Album Pages:** View local or online Deezer artists with a compact 2×2 **Discography** grid (`View All`), online **Top 5 Tracks** previews, track-disambiguated artist portraits, and verified **Artist About** bios via MusicBrainz, Wikidata, and Wikipedia.
+- **Track Acquisition (Deezer → Local Library):** From any Deezer track row, open **Acquire** to search audio sources with yt-dlp (`youtubedl-android`, metadata-only candidate probing), review ranked candidates with confidence labels and version badges (Live / Remix / Cover / Instrumental / Sped-up / Slowed, plus duration mismatch warnings), and manually pick the recording and output format (**Original** best stream with no transcode, **Opus**, **AAC**, or **MP3**). Downloads run in a foreground service with progress, cancel, and notification; imported files are saved under `Music/Noma/`, tagged with the original Deezer metadata + cover art, deduplicated against your library, and immediately playable. Metadata similarity is heuristic — audio identity is never guaranteed by matching.
 - **Playlist Recommendations:** Discover similar tracks directly inside playlists powered by ListenBrainz + Deezer previews.
 
 ### Personalization & Connectivity
@@ -64,6 +65,7 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 | Audio Engine | AndroidX Media3 (`1.4.1`) — ExoPlayer + MediaSessionService |
 | Image Loading | Coil Compose (`2.7.0`) |
 | Tag Editing | TagLib Android (`1.0.5`) |
+| Audio Acquisition | youtubedl-android `library` (`0.18.1`) + `ffmpeg` (`0.17.2`), GPL-3.0 |
 | SDK | `compileSdk` / `targetSdk` **36** (Android 16) · `minSdk` **24** (Android 7.0) |
 
 ---
@@ -91,6 +93,8 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 The built APKs are output to:
 - `app/build/outputs/apk/debug/app-debug.apk`
 - `app/build/outputs/apk/release/app-release.apk`
+
+> **Acquisition runtime size:** the bundled yt-dlp Python runtime and FFmpeg libraries add roughly 30–50 MB to the APK. To keep this bounded, the APK currently ships the `arm64-v8a` ABI only. Acquisition needs network access and does not support sign-in/cookies or age-restricted sources; metadata matching is heuristic and requires manual candidate selection.
 
 ### Install via ADB
 
