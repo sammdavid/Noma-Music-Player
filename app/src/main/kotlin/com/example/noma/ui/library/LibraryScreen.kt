@@ -100,6 +100,7 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.ArtistImageRepository
 import com.example.noma.data.Song
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.primaryArtistNames
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.data.splitArtistNames
 import kotlinx.coroutines.launch
@@ -339,7 +340,7 @@ fun LibraryScreen(
         val query = searchQuery.trim()
         val grouped = LinkedHashMap<String, Pair<String, MutableList<Song>>>()
         codecAndGenreSongs.forEach { song ->
-            val names = splitArtistNames(song.artist)
+            val names = primaryArtistNames(song.artist)
             names.forEach { name ->
                 val key = name.lowercase()
                 val existing = grouped[key]
@@ -361,27 +362,58 @@ fun LibraryScreen(
             .map { it.first to it.second.toList() }
     }
 
+    val artistFallbackArtworks = remember(artistsList) {
+        val usedUris = HashSet<android.net.Uri>()
+        buildMap<String, android.net.Uri?> {
+            artistsList.forEach { (artistName, artistSongs) ->
+                val key = artistName.trim().lowercase()
+                val preferredSongs = artistSongs.sortedByDescending { song ->
+                    val isSolePrimary = primaryArtistNames(song.artist).size == 1
+                    val matchesAlbumArtist = song.albumArtist?.let { aa ->
+                        splitArtistNames(aa).any { it.equals(artistName, ignoreCase = true) }
+                    } == true
+                    (if (isSolePrimary) 2 else 0) + (if (matchesAlbumArtist) 1 else 0)
+                }
+                val candidateUris = preferredSongs.mapNotNull { it.albumArtUri }.distinct()
+                val picked = candidateUris.firstOrNull { it !in usedUris } ?: candidateUris.firstOrNull()
+                if (picked != null) {
+                    usedUris.add(picked)
+                }
+                put(key, picked)
+            }
+        }
+    }
+
     val artistSamplesByKey = remember(songs) {
         val grouped = HashMap<String, MutableList<Song>>()
         val names = LinkedHashMap<String, String>()
         songs.forEach { song ->
-            splitArtistNames(song.artist).forEach { name ->
+            primaryArtistNames(song.artist).forEach { name ->
                 val key = name.trim().lowercase()
                 if (key.isNotEmpty()) {
                     names.putIfAbsent(key, name)
-                    val list = grouped.getOrPut(key) { mutableListOf() }
-                    if (list.size < 5) {
-                        list.add(song)
-                    }
+                    grouped.getOrPut(key) { mutableListOf() }.add(song)
                 }
             }
         }
-        names.mapValues { (key, canonicalName) ->
-            canonicalName to (grouped[key]?.toList() ?: emptyList())
-        }
+        // Order by descending song count so top shelf artists resolve portraits first,
+        // and prioritize solo tracks per artist for cleaner Deezer disambiguation.
+        names.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, String>> { grouped[it.key]?.size ?: 0 }
+                    .thenBy { it.value.lowercase() }
+            )
+            .associate { (key, canonicalName) ->
+                val artistSongs = grouped[key].orEmpty()
+                val samples = artistSongs
+                    .sortedByDescending { song -> if (primaryArtistNames(song.artist).size == 1) 1 else 0 }
+                    .take(5)
+                key to (canonicalName to samples)
+            }
     }
 
     // Fetch & cache Deezer artist portraits for circular avatars (falls back to album art when offline)
+    val artistCacheVersion by ArtistImageRepository.cacheVersion.collectAsStateWithLifecycle()
     val artistPortraits = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(artistSamplesByKey) {
         ArtistImageRepository.preloadCache(context)
@@ -734,6 +766,8 @@ fun LibraryScreen(
                 val overflowArtists = if (isArtistGrid && artistsList.size > 20) artistsList.drop(20) else emptyList()
 
                 item(key = "artists_section") {
+                    val portraitsSnapshot = artistPortraits.toMap()
+                    val cacheVersionSnapshot = artistCacheVersion
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         LibrarySectionHeader(
@@ -745,16 +779,17 @@ fun LibraryScreen(
                         )
                         if (artistsList.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            val artistSleeveItems = remember(morphArtists, artistPortraits) {
+                            val artistSleeveItems = remember(morphArtists, artistFallbackArtworks, portraitsSnapshot, cacheVersionSnapshot) {
                                 morphArtists.map { (artistName, artistSongs) ->
+                                    val key = artistName.trim().lowercase()
                                     val countLabel = "${artistSongs.size} ${if (artistSongs.size == 1) "track" else "tracks"}"
                                     MorphSleeveItem(
                                         id = "artist_$artistName",
-                                        artworkUri = artistSongs.firstOrNull()?.albumArtUri,
+                                        artworkUri = artistFallbackArtworks[key] ?: artistSongs.firstNotNullOfOrNull { it.albumArtUri },
                                         title = artistName,
                                         subtitle = countLabel,
                                         onClick = { onNavigate(NomaScreen.Artist(artistName)) },
-                                        remoteImageUrl = artistPortraits[artistName.trim().lowercase()]
+                                        remoteImageUrl = portraitsSnapshot[key] ?: ArtistImageRepository.getCached(context, artistName)
                                     )
                                 }
                             }
@@ -788,13 +823,16 @@ fun LibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             rowArtists.forEach { (artistName, artistSongs) ->
+                                val key = artistName.trim().lowercase()
                                 val countLabel = "${artistSongs.size} ${if (artistSongs.size == 1) "track" else "tracks"}"
+                                val portraitUrl = artistPortraits[key]
+                                    ?: (artistCacheVersion.let { ArtistImageRepository.getCached(context, artistName) })
                                 SleeveGridCard(
-                                    artworkUri = artistSongs.firstOrNull()?.albumArtUri,
+                                    artworkUri = artistFallbackArtworks[key] ?: artistSongs.firstNotNullOfOrNull { it.albumArtUri },
                                     title = artistName,
                                     subtitle = countLabel,
                                     isCircular = true,
-                                    remoteImageUrl = artistPortraits[artistName.trim().lowercase()],
+                                    remoteImageUrl = portraitUrl,
                                     onClick = { onNavigate(NomaScreen.Artist(artistName)) },
                                     modifier = Modifier.weight(1f)
                                 )
