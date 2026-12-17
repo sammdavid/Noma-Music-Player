@@ -4,12 +4,17 @@ import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 @Serializable
-enum class EqFilterType(val label: String, val shortLabel: String, val usesGain: Boolean) {
-    PEAK("Peak (Bell)", "Bell", true),
-    LOW_SHELF("Low Shelf", "Low Shelf", true),
-    HIGH_SHELF("High Shelf", "High Shelf", true),
-    HIGH_PASS("High-Pass", "Low Cut", false),
-    LOW_PASS("Low-Pass", "High Cut", false)
+enum class EqFilterType(
+    val label: String,
+    val shortLabel: String,
+    val acronym: String,
+    val usesGain: Boolean
+) {
+    PEAK("Peak (Bell)", "Bell", "PEQ", true),
+    LOW_SHELF("Low Shelf", "Low Shelf", "LShelf", true),
+    HIGH_SHELF("High Shelf", "High Shelf", "HShelf", true),
+    HIGH_PASS("High-Pass", "Low Cut", "LCut", false),
+    LOW_PASS("Low-Pass", "High Cut", "HCut", false)
 }
 
 @Serializable
@@ -112,8 +117,8 @@ object EqConstants {
     const val MIN_FREQ_HZ = 20f
     const val MAX_FREQ_HZ = 20_000f
 
-    const val MIN_GAIN_DB = -18f
-    const val MAX_GAIN_DB = 18f
+    const val MIN_GAIN_DB = -15f
+    const val MAX_GAIN_DB = 15f
 
     const val MIN_Q = 0.1f
     const val MAX_Q = 18.0f
