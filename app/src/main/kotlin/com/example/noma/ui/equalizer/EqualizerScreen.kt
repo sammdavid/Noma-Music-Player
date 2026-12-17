@@ -1224,46 +1224,29 @@ private fun PeqGraphCanvas(
             }
         }
 
-        // 3. Real-Time Analyzer (Monochrome Pre-EQ ghost + Post-EQ spectrum + Peak hold)
+        // 3. Real-Time Analyzer (Post-EQ fill & curve + Peak hold + Foreground Pre-EQ ghost)
         if (settings.rtaMode != RtaMode.OFF && rtaFrame.sequence >= 0L) {
             val pts = RtaBus.POINT_COUNT
-            if (settings.rtaMode == RtaMode.PRE_POST) {
-                rtaPrePath.reset()
-                for (i in 0 until pts) {
-                    val x = plotLeft + (i.toFloat() / (pts - 1)) * plotW
-                    val y = rtaDbToY(rtaFrame.preDb[i])
-                    if (i == 0) rtaPrePath.moveTo(x, y) else rtaPrePath.lineTo(x, y)
-                }
-                drawPath(
-                    path = rtaPrePath,
-                    color = rtaPreColor,
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f)
-                    )
-                )
-            }
-
-            rtaPostPath.reset()
-            rtaPostFillPath.reset()
-            rtaPeakPath.reset()
-            for (i in 0 until pts) {
-                val x = plotLeft + (i.toFloat() / (pts - 1)) * plotW
-                val y = rtaDbToY(rtaFrame.postDb[i])
-                val py = rtaDbToY(rtaFrame.postPeakDb[i])
-                if (i == 0) {
-                    rtaPostPath.moveTo(x, y)
-                    rtaPostFillPath.moveTo(x, plotBottom)
-                    rtaPostFillPath.lineTo(x, y)
-                    rtaPeakPath.moveTo(x, py)
-                } else {
-                    rtaPostPath.lineTo(x, y)
-                    rtaPostFillPath.lineTo(x, y)
-                    rtaPeakPath.lineTo(x, py)
-                }
-            }
-            rtaPostFillPath.lineTo(plotRight, plotBottom)
-            rtaPostFillPath.close()
+            buildSmoothRtaPath(
+                valuesDb = rtaFrame.postDb,
+                startIdx = 0,
+                endIdx = pts - 1,
+                startX = plotLeft,
+                spanW = plotW,
+                dbToY = ::rtaDbToY,
+                strokePath = rtaPostPath,
+                fillPath = rtaPostFillPath,
+                fillBaselineY = plotBottom
+            )
+            buildSmoothRtaPath(
+                valuesDb = rtaFrame.postPeakDb,
+                startIdx = 0,
+                endIdx = pts - 1,
+                startX = plotLeft,
+                spanW = plotW,
+                dbToY = ::rtaDbToY,
+                strokePath = rtaPeakPath
+            )
 
             drawPath(
                 path = rtaPostFillPath,
@@ -1276,13 +1259,34 @@ private fun PeqGraphCanvas(
             drawPath(
                 path = rtaPostPath,
                 color = rtaStrokeColor,
-                style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                style = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawPath(
                 path = rtaPeakPath,
                 color = rtaStrokeColor.copy(alpha = 0.28f),
                 style = Stroke(width = 0.8.dp.toPx())
             )
+
+            if (settings.rtaMode == RtaMode.PRE_POST) {
+                buildSmoothRtaPath(
+                    valuesDb = rtaFrame.preDb,
+                    startIdx = 0,
+                    endIdx = pts - 1,
+                    startX = plotLeft,
+                    spanW = plotW,
+                    dbToY = ::rtaDbToY,
+                    strokePath = rtaPrePath
+                )
+                drawPath(
+                    path = rtaPrePath,
+                    color = rtaPreColor,
+                    style = Stroke(
+                        width = 1.35.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
         }
 
         // 4. Selected Band Individual Response Curve
@@ -2181,47 +2185,27 @@ private fun GeqGraphCanvas(
             val maxRtaNorm = EqResponse.freqToNorm(geqMaxFreq)
             val startIdx = (minRtaNorm * (pts - 1)).toInt().coerceIn(0, pts - 2)
             val endIdx = (maxRtaNorm * (pts - 1)).toInt().coerceIn(startIdx + 1, pts - 1)
-            val idxSpan = (endIdx - startIdx).toFloat().coerceAtLeast(1f)
 
-            if (settings.rtaMode == RtaMode.PRE_POST) {
-                rtaPrePath.reset()
-                for (i in startIdx..endIdx) {
-                    val t = (i - startIdx) / idxSpan
-                    val x = firstColX + t * colSpanW
-                    val y = rtaDbToY(rtaFrame.preDb[i])
-                    if (i == startIdx) rtaPrePath.moveTo(x, y) else rtaPrePath.lineTo(x, y)
-                }
-                drawPath(
-                    path = rtaPrePath,
-                    color = rtaPreColor,
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f)
-                    )
-                )
-            }
-
-            rtaPostPath.reset()
-            rtaPostFillPath.reset()
-            rtaPeakPath.reset()
-            for (i in startIdx..endIdx) {
-                val t = (i - startIdx) / idxSpan
-                val x = firstColX + t * colSpanW
-                val y = rtaDbToY(rtaFrame.postDb[i])
-                val py = rtaDbToY(rtaFrame.postPeakDb[i])
-                if (i == startIdx) {
-                    rtaPostPath.moveTo(x, y)
-                    rtaPostFillPath.moveTo(x, plotBottom)
-                    rtaPostFillPath.lineTo(x, y)
-                    rtaPeakPath.moveTo(x, py)
-                } else {
-                    rtaPostPath.lineTo(x, y)
-                    rtaPostFillPath.lineTo(x, y)
-                    rtaPeakPath.lineTo(x, py)
-                }
-            }
-            rtaPostFillPath.lineTo(lastColX, plotBottom)
-            rtaPostFillPath.close()
+            buildSmoothRtaPath(
+                valuesDb = rtaFrame.postDb,
+                startIdx = startIdx,
+                endIdx = endIdx,
+                startX = firstColX,
+                spanW = colSpanW,
+                dbToY = ::rtaDbToY,
+                strokePath = rtaPostPath,
+                fillPath = rtaPostFillPath,
+                fillBaselineY = plotBottom
+            )
+            buildSmoothRtaPath(
+                valuesDb = rtaFrame.postPeakDb,
+                startIdx = startIdx,
+                endIdx = endIdx,
+                startX = firstColX,
+                spanW = colSpanW,
+                dbToY = ::rtaDbToY,
+                strokePath = rtaPeakPath
+            )
 
             drawPath(
                 path = rtaPostFillPath,
@@ -2234,13 +2218,34 @@ private fun GeqGraphCanvas(
             drawPath(
                 path = rtaPostPath,
                 color = rtaStrokeColor,
-                style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                style = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawPath(
                 path = rtaPeakPath,
                 color = rtaStrokeColor.copy(alpha = 0.28f),
                 style = Stroke(width = 0.8.dp.toPx())
             )
+
+            if (settings.rtaMode == RtaMode.PRE_POST) {
+                buildSmoothRtaPath(
+                    valuesDb = rtaFrame.preDb,
+                    startIdx = startIdx,
+                    endIdx = endIdx,
+                    startX = firstColX,
+                    spanW = colSpanW,
+                    dbToY = ::rtaDbToY,
+                    strokePath = rtaPrePath
+                )
+                drawPath(
+                    path = rtaPrePath,
+                    color = rtaPreColor,
+                    style = Stroke(
+                        width = 1.35.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
         }
 
         // 3. Subtle Combined Response Curve behind the faders
@@ -2874,6 +2879,56 @@ private fun PresetNameDialog(
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Builds a C1-smooth quadratic Bezier curve through [valuesDb] from [startIdx]..[endIdx]
+ * using midpoint interpolation, optionally populating a closed [fillPath] down to [fillBaselineY].
+ */
+private inline fun buildSmoothRtaPath(
+    valuesDb: FloatArray,
+    startIdx: Int,
+    endIdx: Int,
+    startX: Float,
+    spanW: Float,
+    dbToY: (Float) -> Float,
+    strokePath: Path,
+    fillPath: Path? = null,
+    fillBaselineY: Float = 0f
+) {
+    strokePath.reset()
+    fillPath?.reset()
+    val idxSpan = (endIdx - startIdx).toFloat().coerceAtLeast(1f)
+
+    var prevX = startX
+    var prevY = dbToY(valuesDb[startIdx])
+    strokePath.moveTo(prevX, prevY)
+    if (fillPath != null) {
+        fillPath.moveTo(prevX, fillBaselineY)
+        fillPath.lineTo(prevX, prevY)
+    }
+
+    val lastIdx = valuesDb.lastIndex
+    for (i in (startIdx + 1)..endIdx) {
+        val x = startX + ((i - startIdx) / idxSpan) * spanW
+        val smoothedVal = valuesDb[(i - 1).coerceAtLeast(0)] * 0.22f +
+            valuesDb[i] * 0.56f +
+            valuesDb[(i + 1).coerceAtMost(lastIdx)] * 0.22f
+        val y = dbToY(smoothedVal)
+        val midX = (prevX + x) * 0.5f
+        val midY = (prevY + y) * 0.5f
+        strokePath.quadraticTo(prevX, prevY, midX, midY)
+        fillPath?.quadraticTo(prevX, prevY, midX, midY)
+        prevX = x
+        prevY = y
+    }
+
+    strokePath.lineTo(prevX, prevY)
+    if (fillPath != null) {
+        fillPath.lineTo(prevX, prevY)
+        fillPath.lineTo(prevX, fillBaselineY)
+        fillPath.close()
+    }
+}
 
 private fun bandColorFor(bandId: Int, sortedBandIds: IntArray, palette: List<Color>): Color {
     if (palette.isEmpty()) return Color.Gray

@@ -232,7 +232,11 @@ val NomaEqRtaStroke: Color
     }
 
 val NomaEqRtaPreStroke: Color
-    get() = activePalette.outline.copy(alpha = 0.45f)
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A).copy(alpha = 0.72f)
+        NomaThemeMode.DARK -> Color(0xFFE8E4DC).copy(alpha = 0.78f)
+        NomaThemeMode.AMOLED -> Color(0xFFFFFFFF).copy(alpha = 0.78f)
+    }
 
 val primaryLight = Color(0xFF5C5C5C)
 val primaryContainerLight = Color(0xFF747474)

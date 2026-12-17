@@ -26,7 +26,7 @@ class RtaAnalyzer(
     private val isActiveProvider: () -> Boolean,
     private val onPublish: (smoothedDb: FloatArray, peakHoldDb: FloatArray) -> Unit,
     private val tiltDbPerOctave: Float = 3.0f,
-    private val emitIntervalMs: Long = 32L,
+    private val emitIntervalMs: Long = 16L,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) : TeeAudioProcessor.AudioBufferSink {
 
@@ -211,10 +211,10 @@ class RtaAnalyzer(
             magnitudes[k] = sqrt(re * re + im * im) * scale
         }
 
-        val attack = 0.58f
-        val release = 0.18f
-        val holdFrames = 22
-        val peakDecayPerFrame = 0.65f
+        val attack = 0.34f
+        val release = 0.14f
+        val holdFrames = 36
+        val peakDecayPerFrame = 0.40f
 
         for (p in 0 until pointCount) {
             val start = binStarts[p]
@@ -234,7 +234,7 @@ class RtaAnalyzer(
                     sumSq += m * m
                 }
                 val rms = sqrt(sumSq / span)
-                maxMag * 0.75f + rms * 0.25f
+                maxMag * 0.65f + rms * 0.35f
             }
 
             val rawDb = 20f * log10(mag.coerceAtLeast(1e-6f)) + pointTiltDb[p]
