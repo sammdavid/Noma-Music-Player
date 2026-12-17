@@ -45,7 +45,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.example.noma.data.MediaSource
+import com.example.noma.data.acquire.AcquireTarget
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.ui.acquire.AcquireScreen
 import com.example.noma.ui.collection.AlbumScreen
 import com.example.noma.ui.collection.ArtistScreen
 import com.example.noma.ui.collection.PlaylistScreen
@@ -68,7 +70,7 @@ private fun tabOrder(screen: NomaScreen): Int = when (screen) {
     NomaScreen.Search -> 1
     NomaScreen.Library -> 2
     NomaScreen.Profile, NomaScreen.Settings -> 3
-    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer -> 4
+    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.Acquire -> 4
     NomaScreen.NowPlaying -> 5
 }
 
@@ -157,7 +159,7 @@ fun MainNavigation(
             is NomaScreen.NowPlaying -> {
                 isNowPlayingOpen = true
             }
-            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer -> {
+            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.Acquire -> {
                 lastDetailScreen = screen
                 if (detailStack.lastOrNull() != screen) {
                     detailStack.add(screen)
@@ -350,7 +352,8 @@ fun MainNavigation(
                             onOpenAlbum = { albumName, albumId ->
                                 navigateTo(NomaScreen.Album(albumName, deezerAlbumId = albumId))
                             },
-                            onOpenNowPlaying = { isNowPlayingOpen = true }
+                            onOpenNowPlaying = { isNowPlayingOpen = true },
+                            onAcquire = navigateTo
                         )
                     }
                     is NomaScreen.MetadataUtility -> {
@@ -372,6 +375,21 @@ fun MainNavigation(
                         EqualizerScreen(
                             playerViewModel = playerViewModel,
                             onBack = { popDetailScreen() }
+                        )
+                    }
+                    is NomaScreen.Acquire -> {
+                        AcquireScreen(
+                            target = AcquireTarget(
+                                deezerTrackId = detail.deezerTrackId,
+                                title = detail.title,
+                                artist = detail.artist,
+                                album = detail.album,
+                                durationSec = detail.durationSec,
+                                coverUrl = detail.coverUrl
+                            ),
+                            onBack = { popDetailScreen() },
+                            playerViewModel = playerViewModel,
+                            onOpenNowPlaying = { isNowPlayingOpen = true }
                         )
                     }
                     else -> Unit

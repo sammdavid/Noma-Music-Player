@@ -41,6 +41,7 @@ import com.example.noma.data.MusicFolderFilter
 import com.example.noma.data.MusicRepository
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
+import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.service.MusicService
 import com.example.noma.ui.theme.NomaThemeMode
@@ -419,6 +420,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
         connectToService()
         CompanionBridge.onLibraryMutated = { loadSongs() }
+        AcquisitionManager.onLibraryChanged = { loadSongs() }
         CompanionBridge.onRequestRouteToPc = { enable -> setRouteToPc(enable) }
         CompanionBridge.remoteBus.onDesktopStateReported = { report ->
             viewModelScope.launch {
