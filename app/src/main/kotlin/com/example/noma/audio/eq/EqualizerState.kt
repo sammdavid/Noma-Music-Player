@@ -200,7 +200,8 @@ object EqualizerState {
                     geqBands = preset.bands.map { b -> b.sanitized() },
                     preampAuto = preset.preampAuto,
                     preampManualDb = preset.preampManualDb,
-                    activePresetId = preset.id
+                    activePresetId = preset.id,
+                    geqCompensated = preset.geqCompensated
                 )
             } else {
                 current.copy(
@@ -224,7 +225,8 @@ object EqualizerState {
             bands = snap.activeBands,
             preampAuto = snap.preampAuto,
             preampManualDb = snap.preampManualDb,
-            mode = snap.mode
+            mode = snap.mode,
+            geqCompensated = snap.geqCompensated
         )
         val updatedList = _userPresets.value + preset
         _userPresets.value = updatedList
@@ -286,7 +288,7 @@ object EqualizerState {
             json.decodeFromString<List<EqPreset>>(raw).map { p ->
                 p.copy(
                     name = p.name.trim().ifEmpty { "Preset" },
-                    bands = p.bands.take(EqConstants.MAX_BANDS).map { it.sanitized() }
+                    bands = p.bands.take(EqConstants.MAX_BANDS).map { it.sanitizedForPresetStorage() }
                         .ifEmpty { EqConstants.defaultBands() },
                     preampManualDb = p.preampManualDb.takeIf { it.isFinite() }
                         ?.coerceIn(EqConstants.MIN_PREAMP_DB, EqConstants.MAX_PREAMP_DB) ?: 0f

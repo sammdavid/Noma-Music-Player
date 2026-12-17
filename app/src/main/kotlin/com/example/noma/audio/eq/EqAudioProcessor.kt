@@ -261,7 +261,7 @@ class EqAudioProcessor(
             tgtA2[s] = 0.0
         }
 
-        for (band in snapshot.activeBands) {
+        for (band in snapshot.effectiveBands(sampleRateHz)) {
             val slot = (band.id - 1).coerceIn(0, maxBands - 1)
             val coeffs = BiquadCoeffs.fromBand(band, sampleRateHz)
             tgtB0[slot] = coeffs.b0

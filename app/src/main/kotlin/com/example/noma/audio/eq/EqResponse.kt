@@ -144,7 +144,11 @@ object EqResponse {
         settings: EqSettings,
         sampleRateHz: Int = REFERENCE_SAMPLE_RATE
     ): Float {
-        val autoDb = if (settings.preampAuto) computeAutoPreampDb(settings.activeBands, sampleRateHz) else 0f
+        val autoDb = if (settings.preampAuto) {
+            computeAutoPreampDb(settings.effectiveBands(sampleRateHz), sampleRateHz)
+        } else {
+            0f
+        }
         return (autoDb + settings.preampManualDb).coerceIn(-30f, 12f)
     }
 

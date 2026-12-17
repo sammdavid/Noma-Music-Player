@@ -12,6 +12,7 @@ import com.example.noma.audio.eq.EqPreset
 import com.example.noma.audio.eq.EqResponse
 import com.example.noma.audio.eq.EqSettings
 import com.example.noma.audio.eq.EqualizerState
+import com.example.noma.audio.eq.GeqCompensator
 import com.example.noma.audio.rta.RtaAnalyzer
 import com.example.noma.audio.rta.RtaBus
 import com.example.noma.ui.theme.NomaEqBandColors
@@ -328,5 +329,56 @@ class ParametricEqTest {
         }
         val measuredDb = 20.0 * log10(sqrt(outSumSq / count) / sqrt(inSumSq / count))
         assertEquals(-6.0, measuredDb, 0.2)
+    }
+
+    @Test
+    fun legacyPresetGainsUpTo18DbSurviveDecodeWithoutSilentClamping() {
+        val legacyPresetsJson = """
+            [
+              {
+                "id": "legacy_1",
+                "name": "Extreme Bass Legacy",
+                "bands": [
+                  {"id": 1, "type": "LOW_SHELF", "freqHz": 60.0, "gainDb": 17.5, "q": 0.71, "enabled": true},
+                  {"id": 2, "type": "PEAK", "freqHz": 1000.0, "gainDb": -18.0, "q": 1.0, "enabled": true}
+                ],
+                "preampAuto": true,
+                "preampManualDb": 0.0,
+                "mode": "PARAMETRIC"
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = EqualizerState.decodePresetsJson(legacyPresetsJson)
+        assertEquals(1, decoded.size)
+        assertEquals(17.5f, decoded[0].bands[0].gainDb, 1e-4f)
+        assertEquals(-18.0f, decoded[0].bands[1].gainDb, 1e-4f)
+
+        // When applied/sanitized for active engine playback, gains clamp safely to active ±15 dB range
+        val clamped = decoded[0].bands.map { it.sanitized() }
+        assertEquals(EqConstants.MAX_GAIN_DB, clamped[0].gainDb, 1e-4f)
+        assertEquals(EqConstants.MIN_GAIN_DB, clamped[1].gainDb, 1e-4f)
+    }
+
+    @Test
+    fun geqInteractionCompensationHitsExactTargetGainsAtAllTenCenters() {
+        val sr = 48_000
+        val targetGains = listOf(0f, 0f, 6f, 12f, 6f, 0f, -6f, -9f, -6f, 0f)
+        val rawGeq = EqConstants.defaultGeqBands().mapIndexed { idx, band ->
+            band.copy(gainDb = targetGains[idx])
+        }
+
+        val compensated = GeqCompensator.solveCompensatedBands(rawGeq, sr)
+        val centerFreqs = EqConstants.GEQ_FREQUENCIES_HZ.toFloatArray()
+        val measured = EqResponse.computeCombinedCurveDb(compensated, centerFreqs, sr)
+
+        for (i in centerFreqs.indices) {
+            assertEquals(
+                "Band ${centerFreqs[i]} Hz should match slider ${targetGains[i]} dB (got ${measured[i]} dB)",
+                targetGains[i],
+                measured[i],
+                0.3f
+            )
+        }
     }
 }

@@ -184,27 +184,59 @@ val NomaEqBandColors: List<Color>
 val NomaEqNodeDarkInk = Color(0xFF1B1C1C)
 val NomaEqNodeLightInk = Color(0xFFFFFFFF)
 
-/** Selected-band halo, outline, and individual response curve. Matches the RTA sage. */
+/** Monochrome minimalist Equalizer surface, ink, hairline border, and RTA tokens. */
+val NomaEqInk: Color
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A)
+        NomaThemeMode.DARK -> Color(0xFFF2F2F2)
+        NomaThemeMode.AMOLED -> Color(0xFFFFFFFF)
+    }
+
+val NomaEqOnInk: Color
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFFFFFFFF)
+        NomaThemeMode.DARK -> Color(0xFF121316)
+        NomaThemeMode.AMOLED -> Color(0xFF000000)
+    }
+
+val NomaEqBorder: Color
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFFD4CFC6)
+        NomaThemeMode.DARK -> Color(0xFF34373E)
+        NomaThemeMode.AMOLED -> Color(0xFF28282D)
+    }
+
+val NomaEqHairline: Color
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFFE5E5E5)
+        NomaThemeMode.DARK -> Color(0xFF2A2D33)
+        NomaThemeMode.AMOLED -> Color(0xFF1F1F24)
+    }
+
+/** Selected-band halo, outline, and individual response curve (strict monochrome). */
 val NomaEqAccent: Color
-    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-        Color(0xFF2F5E4E)
-    } else {
-        Color(0xFF8CD4BA)
-    }
+    get() = NomaEqInk
+
 val NomaEqRtaFillTop: Color
-    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-        Color(0xFF3E6B5C).copy(alpha = 0.26f)
-    } else {
-        Color(0xFF7AB8A2).copy(alpha = 0.24f)
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A).copy(alpha = 0.14f)
+        NomaThemeMode.DARK -> Color(0xFFE8E4DC).copy(alpha = 0.16f)
+        NomaThemeMode.AMOLED -> Color(0xFFFFFFFF).copy(alpha = 0.16f)
     }
+
 val NomaEqRtaStroke: Color
-    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-        Color(0xFF2F5E4E).copy(alpha = 0.62f)
-    } else {
-        Color(0xFF8CD4BA).copy(alpha = 0.65f)
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A).copy(alpha = 0.42f)
+        NomaThemeMode.DARK -> Color(0xFFE8E4DC).copy(alpha = 0.46f)
+        NomaThemeMode.AMOLED -> Color(0xFFFFFFFF).copy(alpha = 0.46f)
     }
+
 val NomaEqRtaPreStroke: Color
-    get() = activePalette.outline.copy(alpha = 0.48f)
+    get() = when (currentNomaThemeMode) {
+        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A).copy(alpha = 0.72f)
+        NomaThemeMode.DARK -> Color(0xFFE8E4DC).copy(alpha = 0.78f)
+        NomaThemeMode.AMOLED -> Color(0xFFFFFFFF).copy(alpha = 0.78f)
+    }
 
 val primaryLight = Color(0xFF5C5C5C)
 val primaryContainerLight = Color(0xFF747474)
