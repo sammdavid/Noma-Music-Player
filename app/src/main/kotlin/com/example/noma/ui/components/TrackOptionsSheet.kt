@@ -69,6 +69,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.noma.data.EditableTrackTags
 import com.example.noma.data.MetadataTagRepository
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.splitArtistNames
 import com.example.noma.player.UserPlaylist
@@ -159,7 +160,7 @@ fun TrackOptionsBottomSheet(
                     ) {
                         TrackArtwork(
                             artworkUri = song.albumArtUri,
-                            contentDescription = song.title,
+                            contentDescription = song.displayTitle,
                             iconSize = 20.dp,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -167,7 +168,7 @@ fun TrackOptionsBottomSheet(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = song.title,
+                            text = song.displayTitle,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = NomaOnSurface,

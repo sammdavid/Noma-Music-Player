@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.companion.CompanionBridge
 import com.example.noma.companion.CompanionServerState
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -212,7 +213,7 @@ fun CollectionMiniPlayer(
         ) {
             TrackArtwork(
                 artworkUri = song.albumArtUri,
-                contentDescription = song.title,
+                contentDescription = song.displayTitle,
                 iconSize = 18.dp,
                 modifier = Modifier
                     .size(44.dp)
@@ -224,7 +225,7 @@ fun CollectionMiniPlayer(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = song.title,
+                    text = song.displayTitle,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NomaOnSurface,

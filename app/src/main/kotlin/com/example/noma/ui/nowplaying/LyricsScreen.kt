@@ -62,6 +62,7 @@ import coil.request.ImageRequest
 import com.example.noma.data.LyricsRepository
 import com.example.noma.data.ParsedLyrics
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.theme.NomaLyricsBackground
 import com.example.noma.ui.theme.NomaLyricsOnSurface
@@ -217,7 +218,7 @@ fun LyricsOverlayScreen(
             ) {
                 TrackArtwork(
                     artworkUri = song?.albumArtUri,
-                    contentDescription = song?.title,
+                    contentDescription = song?.displayTitle,
                     iconSize = 18.dp,
                     modifier = Modifier
                         .size(40.dp)
@@ -227,7 +228,7 @@ fun LyricsOverlayScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = song?.title ?: "Lyrics",
+                        text = song?.displayTitle ?: "Lyrics",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = NomaLyricsOnSurface,

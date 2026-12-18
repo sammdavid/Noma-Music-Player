@@ -41,6 +41,7 @@ import com.example.noma.data.MusicFolderFilter
 import com.example.noma.data.MusicRepository
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.service.MusicService
@@ -1803,7 +1804,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(title)
+                    .setTitle(displayTitle)
                     .setArtist(artist)
                     .setAlbumTitle(album)
                     .setArtworkUri(albumArtUri)

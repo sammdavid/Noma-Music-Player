@@ -1,7 +1,26 @@
 package com.example.noma.data
 
-private val ArtistSplitRegex = Regex("""(?i)(?:\s+(?:feat\.?|ft\.?|featuring|x)\s+|[,;/])""")
+private val ArtistSplitRegex = Regex("""(?i)(?:\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+|\s+(?:feat\.?|ft\.?|featuring|x)\s+|[,;/]|\s*[\)\]]\s*)""")
 private val FeatureSplitRegex = Regex("""(?i)(?:\s*[\(\[]\s*|\s+)(?:feat\.?|ft\.?|featuring)\s+""")
+private val TitleFeatureClauseRegex = Regex(
+    """(?i)\s*(?:\(\s*(?:feat\.?|ft\.?|featuring)\s+[^()]*\)|\[\s*(?:feat\.?|ft\.?|featuring)\s+[^\[\]]*\])"""
+)
+private val MultiSpaceRegex = Regex("""\s{2,}""")
+
+/**
+ * Removes parenthesized/bracketed featured-artist clauses (e.g. "(feat. Artist B)",
+ * "[ft. Artist B]", "(featuring Artist B)") from a track title while preserving
+ * non-feature parentheticals like "(Remix)", "(Live)", or "(2024 Remaster)".
+ * Falls back to the trimmed original string if stripping would leave it blank.
+ */
+fun stripFeaturedFromTitle(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val cleaned = MultiSpaceRegex
+        .replace(TitleFeatureClauseRegex.replace(trimmed, ""), " ")
+        .trim()
+    return cleaned.ifEmpty { trimmed }
+}
 
 /**
  * Splits a multi-artist credit string (e.g. "Jay, Jaz", "Jay feat. Jaz", "Jay x Jaz")

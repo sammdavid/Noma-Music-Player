@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.noma.NomaScreen
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
@@ -251,7 +252,7 @@ fun NomaBottomBar(
             ) {
                 TrackArtwork(
                     artworkUri = activeSong.albumArtUri,
-                    contentDescription = activeSong.title,
+                    contentDescription = activeSong.displayTitle,
                     iconSize = 18.dp,
                     modifier = Modifier
                         .size(artworkSize)
@@ -263,7 +264,7 @@ fun NomaBottomBar(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = activeSong.title,
+                        text = activeSong.displayTitle,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NomaOnSurface,

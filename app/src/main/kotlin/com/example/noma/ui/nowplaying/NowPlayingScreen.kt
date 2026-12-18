@@ -98,6 +98,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.noma.audio.eq.EqualizerState
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AudioOutputBottomSheet
 import com.example.noma.ui.components.TrackOptionsBottomSheet
@@ -401,7 +402,7 @@ fun NowPlayingScreen(
                 if (activeSong?.albumArtUri != null) {
                     AsyncImage(
                         model = activeSong.albumArtUri,
-                        contentDescription = activeSong.title,
+                        contentDescription = activeSong.displayTitle,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -442,7 +443,7 @@ fun NowPlayingScreen(
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
-                        text = activeSong?.title ?: "No Song Selected",
+                        text = activeSong?.displayTitle ?: "No Song Selected",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = NowPlayingOnSurface,
@@ -652,11 +653,11 @@ fun NowPlayingScreen(
                 },
                 onPlayNext = {
                     playerViewModel?.playNext(activeSong)
-                    Toast.makeText(context, "Playing next: ${activeSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Playing next: ${activeSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToQueue = {
                     playerViewModel?.addToQueue(activeSong)
-                    Toast.makeText(context, "Added to queue: ${activeSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Added to queue: ${activeSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToPlaylist = { targetPl ->
                     val updatedIds = (targetPl.songIds + activeSong.id).distinct()
