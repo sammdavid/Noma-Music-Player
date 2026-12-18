@@ -24,9 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -211,8 +211,8 @@ fun NomaBottomBar(
             ((t - 0.5f) * 2f).coerceIn(0f, 1f)
         }
         MorphEdgeButton(
-            icon = if (showLibraryOnRight) Icons.Default.LibraryMusic else Icons.Default.Person,
-            label = if (showLibraryOnRight) "Library" else "Profile",
+            icon = if (showLibraryOnRight) Icons.Default.LibraryMusic else Icons.Default.Settings,
+            label = if (showLibraryOnRight) "Library" else "Settings",
             selected = if (showLibraryOnRight) {
                 currentScreen is NomaScreen.Library
             } else {
@@ -224,7 +224,7 @@ fun NomaBottomBar(
             translationXPx = { unifiedRightX + (mergedRightX - unifiedRightX) * t },
             iconAlpha = rightIconAlpha,
             onClick = {
-                onNavigate(if (shouldMerge) NomaScreen.Library else NomaScreen.Profile)
+                onNavigate(if (shouldMerge) NomaScreen.Library else NomaScreen.Settings)
             }
         )
 
@@ -429,21 +429,9 @@ private fun MorphEdgeButton(
                 contentDescription = label,
                 tint = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(21.dp)
                     .graphicsLayer { alpha = iconAlpha }
             )
-            if (labelAlpha > 0.02f) {
-                Spacer(modifier = Modifier.width(4.dp * labelAlpha))
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.graphicsLayer { alpha = labelAlpha * iconAlpha }
-                )
-            }
         }
     }
 }
@@ -472,16 +460,7 @@ private fun NavIconItem(
             imageVector = icon,
             contentDescription = label,
             tint = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.size(21.dp)
         )
     }
 }

@@ -61,6 +61,7 @@ import com.example.noma.ui.nowplaying.NowPlayingScreen
 import com.example.noma.ui.profile.ProfileScreen
 import com.example.noma.ui.queue.QueueMakerScreen
 import com.example.noma.ui.search.SearchPreviewScreen
+import com.example.noma.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 
 private val SheetEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
@@ -238,7 +239,7 @@ fun MainNavigation(
                     )
                 }
                 entry<NomaScreen.Settings> {
-                    ProfileScreen(
+                    SettingsScreen(
                         onNavigate = navigateTo,
                         playerViewModel = playerViewModel,
                         scrollState = profileScrollState

@@ -32,6 +32,7 @@ import com.example.noma.player.AudioSpectrumBus
 class MusicService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private var crossfadeController: CrossfadeController? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -99,6 +100,29 @@ class MusicService : MediaSessionService() {
             }
         })
 
+        crossfadeController = CrossfadeController(
+            player,
+            getSharedPreferences("noma_playback_prefs", Context.MODE_PRIVATE)
+        ) {
+            // Short-lived "ghost" player used only to finish the outgoing track during a
+            // crossfade. It has its own EQ instance (same shared settings) but no RTA, no
+            // audio focus and no session; the main player stays the single source of truth.
+            val ghostFactory = object : DefaultRenderersFactory(this) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean
+                ): AudioSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(EqAudioProcessor()))
+                    .build()
+            }
+            ExoPlayer.Builder(this, ghostFactory)
+                .setAudioAttributes(audioAttributes, false)
+                .build()
+        }
+
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -127,6 +151,8 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         AudioSpectrumBus.clear()
         RtaBus.clear()
+        crossfadeController?.release()
+        crossfadeController = null
         mediaSession?.run {
             player.release()
             release()
