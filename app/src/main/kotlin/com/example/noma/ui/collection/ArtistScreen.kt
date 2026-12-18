@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -360,6 +361,7 @@ fun ArtistScreen(
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showAllDiscography by remember(artistName, deezerArtistId) { mutableStateOf(false) }
+    var showAllTracks by remember(artistName, deezerArtistId) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -372,192 +374,197 @@ fun ArtistScreen(
                 bottom = navBarBottom + if (currentSong != null) 96.dp else 36.dp
             )
         ) {
-            // ── Full-Width Edge-to-Edge Dissolving Artist Hero Portrait ──────
+            // ── Full-Width Edge-to-Edge Dissolving Artist Hero Portrait + Identity ──
             item(key = "artist_hero_portrait") {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.Black,
-                                        0.36f to Color.Black,
-                                        0.64f to Color.Black.copy(alpha = 0.55f),
-                                        0.84f to Color.Black.copy(alpha = 0.14f),
-                                        0.96f to Color.Transparent,
-                                        1.00f to Color.Transparent
-                                    )
-                                ),
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    TrackArtwork(
-                        artworkUri = heroArtworkUri,
-                        remoteImageUrl = artistPortraitUrl,
-                        contentDescription = artistName,
-                        iconSize = 64.dp,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-
-            // ── Artist Name, Stats & Local Play/Shuffle Actions ──────────────
-            item(key = "artist_header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ArtistHorizontalMargin)
-                ) {
-                    Text(
-                        text = if (isOnline) "Artist · Deezer" else "Artist",
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NomaOnSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = displayArtistName,
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 28.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NomaOnSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    val statsParts = if (isOnline) {
-                        buildList {
-                            deezerProfile?.let { profile ->
-                                val fans = DeezerDiscoveryRepository.formatFanCount(profile.fanCount)
-                                if (fans.isNotEmpty()) add(fans)
-                                val count = if (ownReleases.isNotEmpty()) ownReleases.size else profile.albumCount
-                                if (count > 0) add("$count ${if (count == 1) "release" else "releases"}")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.00f to Color.Black,
+                                            0.32f to Color.Black,
+                                            0.60f to Color.Black.copy(alpha = 0.50f),
+                                            0.82f to Color.Black.copy(alpha = 0.12f),
+                                            0.96f to Color.Transparent,
+                                            1.00f to Color.Transparent
+                                        )
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
                             }
-                        }
-                    } else {
-                        buildList {
-                            if (ownReleases.isNotEmpty()) {
-                                add("${ownReleases.size} ${if (ownReleases.size == 1) "release" else "releases"}")
-                            }
-                            if (featuredAppearances.isNotEmpty()) {
-                                add("${featuredAppearances.size} ${if (featuredAppearances.size == 1) "feature" else "features"}")
-                            }
-                            add("${allArtistSongs.size} ${if (allArtistSongs.size == 1) "track" else "tracks"}")
-                            if (totalDurationLabel.isNotBlank()) {
-                                add(totalDurationLabel)
-                            }
-                        }
-                    }
-                    if (statsParts.isNotEmpty()) {
-                        Text(
-                            text = statsParts.joinToString("  ·  "),
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 12.sp,
-                            color = NomaOnSurfaceVariant
+                    ) {
+                        TrackArtwork(
+                            artworkUri = heroArtworkUri,
+                            remoteImageUrl = artistPortraitUrl,
+                            contentDescription = artistName,
+                            iconSize = 64.dp,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
 
-                    if (!isOnline) {
-                        Spacer(modifier = Modifier.height(20.dp))
+                    // Artist Identity & Primary Actions overlaid at bottom of gradient
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = ArtistHorizontalMargin)
+                            .padding(top = 180.dp)
+                    ) {
+                        Text(
+                            text = if (isOnline) "ARTIST · DEEZER" else "ARTIST",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = displayArtistName,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 30.sp,
+                            lineHeight = 36.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NomaOnSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
-                        // Play & Shuffle buttons (local library only)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(CircleShape)
-                                    .background(NomaOnSurface)
-                                    .clickable(enabled = allArtistSongs.isNotEmpty()) {
-                                        if (isArtistActive) {
-                                            playerViewModel?.togglePlayPause()
-                                        } else {
-                                            playerViewModel?.playQueue(
-                                                allArtistSongs,
-                                                0,
-                                                RecentlyPlayedType.TRACK,
-                                                null,
-                                                enableShuffle = false
-                                            )
-                                        }
-                                    },
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isArtistPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = NomaOnPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isArtistPlaying) "Pause" else "Play",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NomaOnPrimary
-                                )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val statsParts = if (isOnline) {
+                            buildList {
+                                deezerProfile?.let { profile ->
+                                    val fans = DeezerDiscoveryRepository.formatFanCount(profile.fanCount)
+                                    if (fans.isNotEmpty()) add(fans)
+                                    val count = if (ownReleases.isNotEmpty()) ownReleases.size else profile.albumCount
+                                    if (count > 0) add("$count ${if (count == 1) "release" else "releases"}")
+                                }
                             }
-
-                            val isArtistShuffled = isArtistActive && isShuffleEnabled
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(CircleShape)
-                                    .background(ArtistPillBackground)
-                                    .border(
-                                        width = if (isArtistShuffled) 1.5.dp else 1.dp,
-                                        color = if (isArtistShuffled) NomaOnSurface else ArtistPillBorder,
-                                        shape = CircleShape
-                                    )
-                                    .clickable(enabled = allArtistSongs.isNotEmpty()) {
-                                        if (isArtistActive) {
-                                            playerViewModel?.toggleShuffle()
-                                        } else {
-                                            playerViewModel?.playQueue(
-                                                allArtistSongs,
-                                                0,
-                                                RecentlyPlayedType.TRACK,
-                                                null,
-                                                enableShuffle = true
-                                            )
-                                        }
-                                    },
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isArtistShuffled) Icons.Default.ShuffleOn else Icons.Default.Shuffle,
-                                    contentDescription = null,
-                                    tint = NomaOnSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Shuffle",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NomaOnSurface
-                                )
+                        } else {
+                            buildList {
+                                if (ownReleases.isNotEmpty()) {
+                                    add("${ownReleases.size} ${if (ownReleases.size == 1) "release" else "releases"}")
+                                }
+                                if (featuredAppearances.isNotEmpty()) {
+                                    add("${featuredAppearances.size} ${if (featuredAppearances.size == 1) "feature" else "features"}")
+                                }
+                                add("${allArtistSongs.size} ${if (allArtistSongs.size == 1) "track" else "tracks"}")
+                                if (totalDurationLabel.isNotBlank()) {
+                                    add(totalDurationLabel)
+                                }
                             }
                         }
-                    }
+                        if (statsParts.isNotEmpty()) {
+                            Text(
+                                text = statsParts.joinToString(" · "),
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 12.sp,
+                                color = NomaOnSurfaceVariant
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                        if (!isOnline) {
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            // Play & Shuffle buttons (local library only)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(CircleShape)
+                                        .background(NomaOnSurface)
+                                        .clickable(enabled = allArtistSongs.isNotEmpty()) {
+                                            if (isArtistActive) {
+                                                playerViewModel?.togglePlayPause()
+                                            } else {
+                                                playerViewModel?.playQueue(
+                                                    allArtistSongs,
+                                                    0,
+                                                    RecentlyPlayedType.TRACK,
+                                                    null,
+                                                    enableShuffle = false
+                                                )
+                                            }
+                                        },
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isArtistPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = NomaOnPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isArtistPlaying) "Pause" else "Play",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NomaOnPrimary
+                                    )
+                                }
+
+                                val isArtistShuffled = isArtistActive && isShuffleEnabled
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(CircleShape)
+                                        .background(ArtistPillBackground)
+                                        .border(
+                                            width = if (isArtistShuffled) 1.5.dp else 1.dp,
+                                            color = if (isArtistShuffled) NomaOnSurface else ArtistPillBorder,
+                                            shape = CircleShape
+                                        )
+                                        .clickable(enabled = allArtistSongs.isNotEmpty()) {
+                                            if (isArtistActive) {
+                                                playerViewModel?.toggleShuffle()
+                                            } else {
+                                                playerViewModel?.playQueue(
+                                                    allArtistSongs,
+                                                    0,
+                                                    RecentlyPlayedType.TRACK,
+                                                    null,
+                                                    enableShuffle = true
+                                                )
+                                            }
+                                        },
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isArtistShuffled) Icons.Default.ShuffleOn else Icons.Default.Shuffle,
+                                        contentDescription = null,
+                                        tint = NomaOnSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Shuffle",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NomaOnSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
                 }
             }
 
@@ -575,6 +582,109 @@ fun ArtistScreen(
                             modifier = Modifier.size(26.dp)
                         )
                     }
+                }
+            }
+
+            // ── Compact Tracks Section (Local Artist) ────────────────────────
+            if (!isOnline && allArtistSongs.isNotEmpty()) {
+                val displayedTracks = if (showAllTracks) allArtistSongs else allArtistSongs.take(4)
+
+                item(key = "local_tracks_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ArtistHorizontalMargin),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Tracks",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NomaOnSurface
+                        )
+                        if (allArtistSongs.size > 4) {
+                            Text(
+                                text = if (showAllTracks) "Show less" else "See all",
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NomaOnSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { showAllTracks = !showAllTracks }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                itemsIndexed(
+                    items = displayedTracks,
+                    key = { index, song -> "local_track_${song.id}_$index" }
+                ) { index, song ->
+                    val isThisSongPlaying = currentSong?.id == song.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                playerViewModel?.playQueue(
+                                    allArtistSongs,
+                                    index,
+                                    RecentlyPlayedType.TRACK,
+                                    null,
+                                    enableShuffle = false
+                                )
+                            }
+                            .padding(horizontal = ArtistHorizontalMargin, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TrackArtwork(
+                            artworkUri = song.albumArtUri,
+                            remoteImageUrl = null,
+                            contentDescription = song.title,
+                            iconSize = 20.dp,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = song.title,
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isThisSongPlaying) NomaOnSurface else NomaOnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = song.album,
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 12.sp,
+                                color = NomaOnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = song.formattedDuration(),
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 12.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                    }
+                }
+
+                item(key = "local_tracks_spacer") {
+                    Spacer(modifier = Modifier.height(22.dp))
                 }
             }
 
@@ -845,7 +955,7 @@ private fun DiscographyGridCard(
 ) {
     val isOnlineRelease = release.source == MediaSource.DEEZER
     val typeAndYear = remember(release.releaseKind, yearLabel) {
-        if (!yearLabel.isNullOrBlank()) "${release.releaseKind} · $yearLabel" else release.releaseKind
+        if (!yearLabel.isNullOrBlank()) "$yearLabel · ${release.releaseKind}" else release.releaseKind
     }
 
     Column(
@@ -877,26 +987,6 @@ private fun DiscographyGridCard(
                         .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
                     AnimatedEqualizerBars(isPlaying = true, color = Color.White)
-                }
-            }
-
-            if (!isOnlineRelease) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .clickable(onClick = onPlayPauseRelease),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlayingThisRelease) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlayingThisRelease) "Pause release" else "Play release",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }
@@ -1294,7 +1384,6 @@ private fun formatDurationMinutes(durationMs: Long): String {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistAboutSection(about: ArtistAbout) {
-    val cardStyle = rememberHomeCardStyle()
     var expanded by remember(about) { mutableStateOf(false) }
     var canExpand by remember(about) { mutableStateOf(false) }
 
@@ -1311,95 +1400,107 @@ private fun ArtistAboutSection(about: ArtistAbout) {
             fontWeight = FontWeight.Bold,
             color = NomaOnSurface
         )
-        Spacer(modifier = Modifier.height(10.dp))
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(cardStyle.fillBrush)
-                .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
-                .padding(16.dp)
-        ) {
-            val metaLine = listOfNotNull(about.description, about.origin, about.activeYears)
-                .distinct()
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
+        if (about.summary.isNotBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = about.summary,
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+                color = NomaOnSurfaceVariant,
+                textAlign = TextAlign.Justify,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) {
+                        canExpand = result.hasVisualOverflow
+                    }
+                }
+            )
+
+            if (canExpand || expanded) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = metaLine,
+                    text = if (expanded) "Show less" else "Read more",
                     fontFamily = PlusJakartaSansFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NomaOnSurfaceVariant
-                )
-                if (about.summary.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-
-            if (about.summary.isNotBlank()) {
-                Text(
-                    text = about.summary,
-                    fontFamily = PlusJakartaSansFamily,
-                    fontSize = 13.5.sp,
-                    lineHeight = 20.sp,
                     color = NomaOnSurface,
-                    maxLines = if (expanded) Int.MAX_VALUE else 4,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { result ->
-                        if (!expanded) {
-                            canExpand = result.hasVisualOverflow
-                        }
-                    }
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 2.dp)
                 )
-
-                if (canExpand || expanded) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (expanded) "Show less" else "Read more",
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NomaOnSurface,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { expanded = !expanded }
-                            .padding(vertical = 2.dp)
-                    )
-                }
             }
+        }
 
-            if (about.tags.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    about.tags.forEach { tag ->
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(NomaSurfaceContainer)
-                                .padding(horizontal = 11.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = tag,
-                                fontFamily = PlusJakartaSansFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurfaceVariant
-                            )
-                        }
+        if (!about.origin.isNullOrBlank() || !about.activeYears.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (!about.origin.isNullOrBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ORIGIN",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = about.origin,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NomaOnSurface
+                        )
+                    }
+                }
+                if (!about.activeYears.isNullOrBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ACTIVE",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                            color = NomaOnSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = about.activeYears,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NomaOnSurface
+                        )
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        if (about.tags.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Source: ${about.sourceName}",
+                text = "GENRES",
                 fontFamily = PlusJakartaSansFamily,
                 fontSize = 10.5.sp,
-                color = NomaOnSurfaceVariant.copy(alpha = 0.75f)
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                color = NomaOnSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = about.tags.joinToString(" · "),
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = NomaOnSurface
             )
         }
     }
