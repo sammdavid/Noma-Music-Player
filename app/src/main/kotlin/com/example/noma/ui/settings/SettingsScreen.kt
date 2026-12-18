@@ -4,6 +4,12 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -249,7 +255,11 @@ fun SettingsScreen(
                 }
             )
 
-            if (crossfadeEnabled) {
+            AnimatedVisibility(
+                visible = crossfadeEnabled,
+                enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(240)),
+                exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(180))
+            ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Text(
                         text = "Fade duration: ${"%.1f".format(crossfadeDurationMs / 1000f)} s",

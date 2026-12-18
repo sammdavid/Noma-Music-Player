@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -74,6 +73,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -587,7 +589,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Mic,
+                            imageVector = KaraokeMicIcon,
                             contentDescription = "Lyrics",
                             tint = NowPlayingOnSurface,
                             modifier = Modifier.size(20.dp)
@@ -740,4 +742,30 @@ private fun NowPlayingScrubberSection(
             )
         }
     }
+}
+
+/** Handheld stage/karaoke microphone icon for the Lyrics action. */
+private val KaraokeMicIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "KaraokeMic",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Round ball grille
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12.29f, 6.01f)
+            arcTo(4.3f, 4.3f, 0f, isMoreThanHalf = true, isPositiveArc = true, 17.99f, 11.71f)
+            close()
+        }
+        // Tapered handheld handle with collar gap
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12.45f, 8.01f)
+            lineTo(15.99f, 11.55f)
+            lineTo(6.26f, 19.36f)
+            arcTo(1.15f, 1.15f, 0f, isMoreThanHalf = false, isPositiveArc = true, 4.64f, 17.74f)
+            close()
+        }
+    }.build()
 }
