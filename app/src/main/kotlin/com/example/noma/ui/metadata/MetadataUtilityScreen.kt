@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -125,7 +126,7 @@ fun MetadataUtilityScreen(
     val allSongs by playerViewModel?.songs?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("Missing info") }
+    var selectedFilter by remember { mutableStateOf("Missing") }
     var editingSong by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(initialSongId, allSongs) {
@@ -134,48 +135,20 @@ fun MetadataUtilityScreen(
         }
     }
 
-    val missingInfoCount = remember(allSongs) {
-        allSongs.count { MetadataTagRepository.isMissingCoreInfo(it) }
-    }
-    val foreignCount = remember(allSongs) {
-        allSongs.count {
-            MetadataTagRepository.hasNonLatinScript(it.title) ||
-                MetadataTagRepository.hasNonLatinScript(it.artist) ||
-                MetadataTagRepository.hasNonLatinScript(it.album)
-        }
-    }
-    val noDateCount = remember(allSongs) { allSongs.count { it.year == null } }
-    val noGenreCount = remember(allSongs) { allSongs.count { it.genre.isNullOrBlank() } }
-    val attentionCount = remember(allSongs) {
-        allSongs.count {
-            MetadataTagRepository.isMissingCoreInfo(it) ||
-                MetadataTagRepository.hasNonLatinScript(it.title) ||
-                MetadataTagRepository.hasNonLatinScript(it.artist) ||
-                MetadataTagRepository.hasNonLatinScript(it.album)
-        }
-    }
-    val cleanCount = (allSongs.size - attentionCount).coerceAtLeast(0)
-
-    val filters = remember(allSongs.size, missingInfoCount, foreignCount, noDateCount, noGenreCount) {
-        listOf(
-            "Missing info" to missingInfoCount,
-            "Foreign tags" to foreignCount,
-            "No date" to noDateCount,
-            "No genre" to noGenreCount,
-            "All tracks" to allSongs.size
-        )
+    val filters = remember {
+        listOf("All", "Missing", "Foreign", "No Date", "No Genre")
     }
 
     val filteredSongs = remember(allSongs, searchQuery, selectedFilter) {
         val base = when (selectedFilter) {
-            "Missing info" -> allSongs.filter { MetadataTagRepository.isMissingCoreInfo(it) }
-            "Foreign tags" -> allSongs.filter {
+            "Missing" -> allSongs.filter { MetadataTagRepository.isMissingCoreInfo(it) }
+            "Foreign" -> allSongs.filter {
                 MetadataTagRepository.hasNonLatinScript(it.title) ||
                     MetadataTagRepository.hasNonLatinScript(it.artist) ||
                     MetadataTagRepository.hasNonLatinScript(it.album)
             }
-            "No date" -> allSongs.filter { it.year == null }
-            "No genre" -> allSongs.filter { it.genre.isNullOrBlank() }
+            "No Date" -> allSongs.filter { it.year == null }
+            "No Genre" -> allSongs.filter { it.genre.isNullOrBlank() }
             else -> allSongs
         }
         if (searchQuery.isBlank()) base else base.filter {
@@ -186,7 +159,6 @@ fun MetadataUtilityScreen(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val cardStyle = rememberHomeCardStyle()
 
     Box(
         modifier = Modifier
@@ -198,28 +170,20 @@ fun MetadataUtilityScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // ── Minimal Editorial Top Bar ────────────────────────────────────
+            // ── 1. Top Header ────────────────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MetaHorizontalMargin, vertical = 12.dp),
+                    .padding(start = 8.dp, end = MetaHorizontalMargin, top = 8.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(cardStyle.fillBrush)
-                        .border(1.dp, cardStyle.borderBrush, CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
+                IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = NomaOnSurface,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -233,7 +197,7 @@ fun MetadataUtilityScreen(
                     )
                     Text(
                         text = "Metadata Utility",
-                        fontSize = 19.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = NomaOnSurface,
                         maxLines = 1,
@@ -242,164 +206,131 @@ fun MetadataUtilityScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 36.dp)
-            ) {
-                // ── 1. Tag Health Overview Card (Matches ProfileIdentityCard) ──
-                item(key = "health_summary") {
-                    MetadataHealthCard(
-                        cardStyle = cardStyle,
-                        totalCount = allSongs.size,
-                        cleanCount = cleanCount,
-                        missingInfoCount = missingInfoCount,
-                        foreignCount = foreignCount,
-                        modifier = Modifier.padding(horizontal = MetaHorizontalMargin)
+            // ── 2. Search Bar (Library Screen Style) ─────────────────────────
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                textStyle = TextStyle(
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 13.sp,
+                    color = NomaOnSurface
+                ),
+                placeholder = {
+                    Text(
+                        text = "Search tracks, artists, albums...",
+                        fontFamily = PlusJakartaSansFamily,
+                        color = NomaOnSurfaceVariant,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                // ── 2. Search Input + Pill Category Switcher ──────────────────
-                item(key = "search_and_filters") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            textStyle = TextStyle(
-                                fontFamily = PlusJakartaSansFamily,
-                                fontSize = 13.5.sp,
-                                color = NomaOnSurface
-                            ),
-                            placeholder = {
-                                Text(
-                                    text = "Search tracks, artists, albums...",
-                                    fontFamily = PlusJakartaSansFamily,
-                                    color = NomaOnSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = NomaOnSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            trailingIcon = if (searchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(
-                                        onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Clear search",
-                                            tint = NomaOnSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            } else null,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = NomaCardSurface,
-                                unfocusedContainerColor = NomaCardSurface,
-                                focusedBorderColor = NomaOutlineVariant.copy(alpha = 0.65f),
-                                unfocusedBorderColor = MetaSubtleBorder,
-                                focusedTextColor = NomaOnSurface,
-                                unfocusedTextColor = NomaOnSurface
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = MetaHorizontalMargin)
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = MetaHorizontalMargin),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = NomaOnSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(32.dp)
                         ) {
-                            filters.forEach { (label, count) ->
-                                val isSelected = selectedFilter == label
-                                Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .then(
-                                            if (isSelected) {
-                                                Modifier.background(NomaOnSurface)
-                                            } else {
-                                                Modifier
-                                                    .background(cardStyle.fillBrush)
-                                                    .border(1.dp, cardStyle.borderBrush, CircleShape)
-                                            }
-                                        )
-                                        .clickable { selectedFilter = label }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (isSelected) NomaOnPrimary else NomaOnSurface
-                                    )
-                                    Text(
-                                        text = "$count",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) {
-                                            NomaOnPrimary.copy(alpha = 0.75f)
-                                        } else {
-                                            NomaOnSurfaceVariant
-                                        }
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                tint = NomaOnSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
+                    }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NomaCardSurface,
+                    unfocusedContainerColor = NomaCardSurface,
+                    focusedBorderColor = NomaOutlineVariant.copy(alpha = 0.65f),
+                    unfocusedBorderColor = NomaOutlineVariant.copy(alpha = 0.35f),
+                    focusedTextColor = NomaOnSurface,
+                    unfocusedTextColor = NomaOnSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MetaHorizontalMargin)
+            )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // ── 3. Underlined Filter Tabs ────────────────────────────────────
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(NomaOutlineVariant.copy(alpha = 0.25f))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = MetaHorizontalMargin),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp)
+                ) {
+                    filters.forEach { label ->
+                        val isSelected = selectedFilter == label
+                        Column(
+                            modifier = Modifier
+                                .width(IntrinsicSize.Max)
+                                .clickable { selectedFilter = label }
+                                .padding(top = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) NomaOnSurface else NomaOnSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(if (isSelected) NomaOnSurface else Color.Transparent)
+                            )
+                        }
                     }
                 }
+            }
 
-                // ── 3. Grouped Track List / Empty State Card ──────────────────
+            // ── 4. Unboxed Track List ────────────────────────────────────────
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = navBarBottom + 36.dp)
+            ) {
                 if (filteredSongs.isEmpty()) {
                     item(key = "empty_state") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = MetaHorizontalMargin)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(cardStyle.fillBrush)
-                                .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(16.dp))
-                                .padding(vertical = 28.dp, horizontal = 20.dp),
+                                .padding(horizontal = MetaHorizontalMargin, vertical = 48.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(NomaSurfaceContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (searchQuery.isNotBlank()) Icons.Default.Search else Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = NomaOnSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = if (searchQuery.isNotBlank()) Icons.Default.Search else Icons.Default.Check,
+                                contentDescription = null,
+                                tint = NomaOnSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Text(
                                 text = if (searchQuery.isNotBlank()) {
                                     "No matching tracks"
@@ -414,7 +345,7 @@ fun MetadataUtilityScreen(
                                 text = if (searchQuery.isNotBlank()) {
                                     "Try another title, artist, or album query."
                                 } else {
-                                    "Switch to All tracks above to edit any file manually."
+                                    "Switch to All above to edit any file manually."
                                 },
                                 fontSize = 12.sp,
                                 color = NomaOnSurfaceVariant
@@ -422,30 +353,6 @@ fun MetadataUtilityScreen(
                         }
                     }
                 } else {
-                    // Continuous grouped card header cap
-                    item(key = "list_card_header") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = MetaHorizontalMargin)
-                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                .background(NomaCardSurface)
-                                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)
-                        ) {
-                            MetaCardHeader(
-                                title = selectedFilter,
-                                trailingText = "${filteredSongs.size} ${if (filteredSongs.size == 1) "track" else "tracks"}"
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(0.6.dp)
-                                    .background(NomaOutlineVariant.copy(alpha = 0.25f))
-                            )
-                        }
-                    }
-
                     itemsIndexed(
                         items = filteredSongs,
                         key = { _, s -> "meta_song_${s.id}" }
@@ -475,7 +382,7 @@ fun MetadataUtilityScreen(
     }
 }
 
-// ── Shared In-Card Section Header (Matches ProfileCardHeader & HomeScreen) ───
+// ── Shared In-Card Section Header (Used by TrackTagEditorDialog) ─────────────
 
 @Composable
 private fun MetaCardHeader(
@@ -504,139 +411,7 @@ private fun MetaCardHeader(
     }
 }
 
-// ── 1. Library Tag Health Overview Card ──────────────────────────────────────
-
-@Composable
-private fun MetadataHealthCard(
-    cardStyle: SurfaceCardStyle,
-    totalCount: Int,
-    cleanCount: Int,
-    missingInfoCount: Int,
-    foreignCount: Int,
-    modifier: Modifier = Modifier
-) {
-    val healthPercent = remember(totalCount, cleanCount) {
-        if (totalCount == 0) 100 else ((cleanCount * 100f) / totalCount.toFloat()).roundToInt()
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(cardStyle.fillBrush)
-            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(NomaSurfaceContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoFixHigh,
-                    contentDescription = null,
-                    tint = NomaOnSurface,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Tag Health",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NomaOnSurface
-                )
-                Text(
-                    text = "5 keyless providers · Embedded file writer",
-                    fontSize = 12.sp,
-                    color = NomaOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(NomaSurfaceContainer)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = "$healthPercent% complete",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NomaOnSurface
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.75.dp)
-                .background(NomaOutlineVariant.copy(alpha = 0.28f))
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            HealthStatColumn(
-                label = "Tracks",
-                value = "$totalCount",
-                modifier = Modifier.weight(1f)
-            )
-            HealthStatColumn(
-                label = "Missing info",
-                value = "$missingInfoCount",
-                modifier = Modifier.weight(1f)
-            )
-            HealthStatColumn(
-                label = "Foreign tags",
-                value = "$foreignCount",
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HealthStatColumn(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Normal,
-            color = NomaOnSurfaceVariant,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = NomaOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-// ── Track Row Inside Unified Card Container ──────────────────────────────────
+// ── Unboxed Track Row ────────────────────────────────────────────────────────
 
 @Composable
 private fun MetadataTrackRow(
@@ -644,50 +419,35 @@ private fun MetadataTrackRow(
     isLast: Boolean,
     onClick: () -> Unit
 ) {
-    val issues = remember(song) {
-        buildList {
-            if (song.year == null) add("No date")
-            if (song.genre.isNullOrBlank()) add("No genre")
-            if (MetadataTagRepository.hasNonLatinScript(song.title) ||
-                MetadataTagRepository.hasNonLatinScript(song.artist) ||
-                MetadataTagRepository.hasNonLatinScript(song.album)
-            ) {
-                add("Foreign")
-            }
+    val issueCaption = remember(song) {
+        val missing = buildList {
+            if (song.year == null) add("Date")
+            if (song.genre.isNullOrBlank()) add("Genre")
         }
+        val hasForeign = MetadataTagRepository.hasNonLatinScript(song.title) ||
+            MetadataTagRepository.hasNonLatinScript(song.artist) ||
+            MetadataTagRepository.hasNonLatinScript(song.album)
+
+        buildList {
+            if (missing.isNotEmpty()) add("Missing: ${missing.joinToString(", ")}")
+            if (hasForeign) add("Foreign")
+        }.joinToString(" · ")
     }
 
-    val shape = if (isLast) {
-        RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
-    } else {
-        RectangleShape
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MetaHorizontalMargin)
-            .clip(shape)
-            .background(NomaCardSurface)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 10.dp,
-                    bottom = if (isLast) 14.dp else 10.dp
-                ),
+                .padding(horizontal = MetaHorizontalMargin, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(0.75.dp, NomaOutlineVariant.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(0.75.dp, NomaOutlineVariant.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
             ) {
                 TrackArtwork(
                     artworkUri = song.albumArtUri,
@@ -697,38 +457,33 @@ private fun MetadataTrackRow(
                 )
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = song.title,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
                     color = NomaOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${song.artist} · ${song.album.ifBlank { "Unknown Album" }}",
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NomaOnSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (issues.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        issues.take(3).forEach { badge ->
-                            Text(
-                                text = badge,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(NomaSurfaceContainer)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+                if (issueCaption.isNotEmpty()) {
+                    Text(
+                        text = issueCaption,
+                        fontSize = 11.5.sp,
+                        color = NomaOnSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -744,9 +499,9 @@ private fun MetadataTrackRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(0.6.dp)
-                    .background(NomaOutlineVariant.copy(alpha = 0.24f))
+                    .padding(horizontal = MetaHorizontalMargin)
+                    .height(1.dp)
+                    .background(NomaOutlineVariant.copy(alpha = 0.22f))
             )
         }
     }
