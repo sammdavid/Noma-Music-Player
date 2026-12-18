@@ -67,7 +67,9 @@ import com.example.noma.data.ArtistImageRepository
 import com.example.noma.data.DeezerArtistProfile
 import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.EmbeddedMetadataCache
+import com.example.noma.NomaScreen
 import com.example.noma.data.MediaSource
+import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
 import com.example.noma.data.extractFeaturedArtists
@@ -135,7 +137,8 @@ fun ArtistScreen(
     onOpenNowPlaying: () -> Unit,
     playerViewModel: PlayerViewModel? = null,
     source: MediaSource = MediaSource.LOCAL,
-    deezerArtistId: Long? = null
+    deezerArtistId: Long? = null,
+    onAcquire: (NomaScreen.Acquire) -> Unit = {}
 ) {
     val context = LocalContext.current
     val isOnline = source == MediaSource.DEEZER && deezerArtistId != null
@@ -730,7 +733,8 @@ fun ArtistScreen(
                         leadingIndex = index + 1,
                         showAlbumInSubtitle = true,
                         horizontalMargin = ArtistHorizontalMargin,
-                        onTogglePreview = { playerViewModel?.togglePreview(track) }
+                        onTogglePreview = { playerViewModel?.togglePreview(track) },
+                        onAcquire = { onAcquire(track.toAcquireScreen()) }
                     )
                 }
 

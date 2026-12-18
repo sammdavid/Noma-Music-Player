@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -66,7 +67,8 @@ fun OnlinePreviewTrackRow(
     leadingIndex: Int? = null,
     showArtwork: Boolean = true,
     showAlbumInSubtitle: Boolean = true,
-    horizontalMargin: Dp = 20.dp
+    horizontalMargin: Dp = 20.dp,
+    onAcquire: (() -> Unit)? = null
 ) {
     val hasPreview = !track.previewUrl.isNullOrBlank()
     val durationLabel = remember(track.durationSec) {
@@ -163,6 +165,24 @@ fun OnlinePreviewTrackRow(
             }
 
             Spacer(modifier = Modifier.width(10.dp))
+
+            if (onAcquire != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAcquire),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Download,
+                        contentDescription = "Acquire this track",
+                        tint = NomaOnSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+            }
 
             if (!hasPreview) {
                 Text(

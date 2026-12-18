@@ -77,6 +77,7 @@ import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.DeezerSearchAllResult
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
@@ -571,7 +572,11 @@ fun SearchPreviewScreen(
                             showDivider = idx < trendingTracks.lastIndex && !isPreviewing && !isNextPreviewing,
                             leadingIndex = idx + 1,
                             showAlbumInSubtitle = false,
-                            onTogglePreview = { playerViewModel?.togglePreview(track) }
+                            onTogglePreview = { playerViewModel?.togglePreview(track) },
+                            onAcquire = {
+                                keyboardController?.hide()
+                                onNavigate(track.toAcquireScreen())
+                            }
                         )
                     }
                 }
@@ -663,7 +668,11 @@ fun SearchPreviewScreen(
                                         previewProgress = if (isPreviewing) previewProgress else 0f,
                                         isBuffering = isPreviewing && isPreviewBuffering,
                                         showDivider = idx < cappedTracks.lastIndex && !isPreviewing && !isNextPreviewing,
-                                        onTogglePreview = { playerViewModel?.togglePreview(track) }
+                                        onTogglePreview = { playerViewModel?.togglePreview(track) },
+                                        onAcquire = {
+                                            keyboardController?.hide()
+                                            onNavigate(track.toAcquireScreen())
+                                        }
                                     )
                                 }
                                 item(key = "all_tracks_spacer") {
@@ -725,7 +734,11 @@ fun SearchPreviewScreen(
                                     previewProgress = if (isPreviewing) previewProgress else 0f,
                                     isBuffering = isPreviewing && isPreviewBuffering,
                                     showDivider = idx < pagedTracks.lastIndex && !isPreviewing && !isNextPreviewing,
-                                    onTogglePreview = { playerViewModel?.togglePreview(track) }
+                                    onTogglePreview = { playerViewModel?.togglePreview(track) },
+                                    onAcquire = {
+                                        keyboardController?.hide()
+                                        onNavigate(track.toAcquireScreen())
+                                    }
                                 )
                             }
                             if (tracksNextIndex != null) {
