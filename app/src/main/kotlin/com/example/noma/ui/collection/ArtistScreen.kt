@@ -72,6 +72,7 @@ import com.example.noma.data.MediaSource
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.extractFeaturedArtists
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.isAlbumCreatedByArtist
@@ -647,7 +648,7 @@ fun ArtistScreen(
                         TrackArtwork(
                             artworkUri = song.albumArtUri,
                             remoteImageUrl = null,
-                            contentDescription = song.title,
+                            contentDescription = song.displayTitle,
                             iconSize = 20.dp,
                             modifier = Modifier
                                 .size(44.dp)
@@ -658,7 +659,7 @@ fun ArtistScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = song.title,
+                                text = song.displayTitle,
                                 fontFamily = PlusJakartaSansFamily,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1322,7 +1323,7 @@ private fun FeaturedAppearanceRow(
             ) {
                 TrackArtwork(
                     artworkUri = appearance.song.albumArtUri,
-                    contentDescription = appearance.song.title,
+                    contentDescription = appearance.song.displayTitle,
                     iconSize = 18.dp,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1340,7 +1341,7 @@ private fun FeaturedAppearanceRow(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = appearance.song.title,
+                    text = appearance.song.displayTitle,
                     fontSize = 13.5.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                     color = NomaOnSurface,

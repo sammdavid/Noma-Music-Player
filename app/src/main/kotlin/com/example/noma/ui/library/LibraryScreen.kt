@@ -99,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.NomaScreen
 import com.example.noma.data.ArtistImageRepository
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.primaryArtistNames
 import com.example.noma.data.sortedByAlbumTrackOrder
@@ -1123,14 +1124,14 @@ fun LibraryScreen(
                                     ) {
                                         TrackArtwork(
                                             artworkUri = song.albumArtUri,
-                                            contentDescription = song.title,
+                                            contentDescription = song.displayTitle,
                                             iconSize = 18.dp,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = song.title,
+                                            text = song.displayTitle,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = NomaOnSurface,
@@ -1264,11 +1265,11 @@ fun LibraryScreen(
                 onDismiss = { selectedTrackForOptions = null },
                 onPlayNext = {
                     playerViewModel?.playNext(targetSong)
-                    Toast.makeText(context, "Playing next: ${targetSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Playing next: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToQueue = {
                     playerViewModel?.addToQueue(targetSong)
-                    Toast.makeText(context, "Added to queue: ${targetSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Added to queue: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToPlaylist = { targetPl ->
                     val updatedIds = (targetPl.songIds + targetSong.id).distinct()
@@ -2165,7 +2166,7 @@ private fun SongCardItem(
             ) {
                 TrackArtwork(
                     artworkUri = song.albumArtUri,
-                    contentDescription = song.title,
+                    contentDescription = song.displayTitle,
                     iconSize = 16.dp,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -2173,7 +2174,7 @@ private fun SongCardItem(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = song.title,
+                    text = song.displayTitle,
                     fontSize = 13.5.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                     color = NomaOnSurface,

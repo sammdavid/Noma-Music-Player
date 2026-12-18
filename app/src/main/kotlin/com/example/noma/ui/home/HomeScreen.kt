@@ -74,6 +74,7 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.CachedEmbeddedMetadata
 import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
@@ -587,7 +588,7 @@ private fun HeroTrackShowcaseCard(
             TrackArtwork(
                 artworkUri = activeSong?.albumArtUri,
                 iconSize = 64.dp,
-                contentDescription = activeSong?.title ?: "Artwork",
+                contentDescription = activeSong?.displayTitle ?: "Artwork",
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -681,7 +682,7 @@ private fun HeroTrackShowcaseCard(
 
             // Track Title
             Text(
-                text = activeSong?.title ?: "No track selected",
+                text = activeSong?.displayTitle ?: "No track selected",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = NomaOnSurface,
@@ -942,7 +943,7 @@ private fun RecentlyPlayedTimelineRow(
     val displayTitle = if (entry.type != com.example.noma.player.RecentlyPlayedType.TRACK && !entry.collectionName.isNullOrBlank()) {
         entry.collectionName
     } else {
-        song.title
+        song.displayTitle
     }
     val thirdLine = if (entry.type != com.example.noma.player.RecentlyPlayedType.TRACK) {
         val mins = (entry.totalDurationMs / 60_000L).coerceAtLeast(1L)
@@ -1003,7 +1004,7 @@ private fun RecentlyPlayedTimelineRow(
             ) {
                 TrackArtwork(
                     artworkUri = song.albumArtUri,
-                    contentDescription = song.title,
+                    contentDescription = song.displayTitle,
                     iconSize = 28.dp,
                     modifier = Modifier
                         .size(62.dp)

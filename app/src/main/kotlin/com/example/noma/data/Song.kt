@@ -21,6 +21,10 @@ data class Song(
     val albumArtist: String? = null,
 )
 
+/** Display title with parenthesized/bracketed "(feat. ...)" / "[ft. ...]" clauses hidden. */
+val Song.displayTitle: String
+    get() = stripFeaturedFromTitle(title)
+
 /** Returns a human-readable duration string, e.g. "3:45". */
 fun Song.formattedDuration(): String {
     val totalSeconds = duration / 1000

@@ -70,6 +70,7 @@ import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.MediaSource
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
@@ -494,11 +495,11 @@ fun AlbumScreen(
                 onDismiss = { selectedTrackForOptions = null },
                 onPlayNext = {
                     playerViewModel?.playNext(targetSong)
-                    Toast.makeText(context, "Playing next: ${targetSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Playing next: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToQueue = {
                     playerViewModel?.addToQueue(targetSong)
-                    Toast.makeText(context, "Added to queue: ${targetSong.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Added to queue: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
                 },
                 onAddToPlaylist = { targetPl ->
                     val updatedIds = (targetPl.songIds + targetSong.id).distinct()
@@ -567,7 +568,7 @@ private fun AlbumTrackRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = song.title,
+                    text = song.displayTitle,
                     fontSize = 14.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                     color = NomaOnSurface,

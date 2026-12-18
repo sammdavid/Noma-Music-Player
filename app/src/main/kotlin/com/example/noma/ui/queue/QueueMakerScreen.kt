@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.data.Song
+import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.data.splitArtistNames
@@ -344,7 +345,7 @@ fun QueueMakerScreen(
                                 ) {
                                     TrackArtwork(
                                         artworkUri = currentQueueSong.albumArtUri,
-                                        contentDescription = currentQueueSong.title,
+                                        contentDescription = currentQueueSong.displayTitle,
                                         iconSize = 19.dp,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -352,7 +353,7 @@ fun QueueMakerScreen(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = currentQueueSong.title,
+                                        text = currentQueueSong.displayTitle,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = NomaOnSurface,
@@ -533,7 +534,7 @@ fun QueueMakerScreen(
                                     ) {
                                         TrackArtwork(
                                             artworkUri = song.albumArtUri,
-                                            contentDescription = song.title,
+                                            contentDescription = song.displayTitle,
                                             iconSize = 17.dp,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -541,7 +542,7 @@ fun QueueMakerScreen(
 
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = song.title,
+                                            text = song.displayTitle,
                                             fontSize = 13.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = NomaOnSurface,
@@ -830,7 +831,7 @@ fun QueueMakerScreen(
                                         ) {
                                             TrackArtwork(
                                                 artworkUri = song.albumArtUri,
-                                                contentDescription = song.title,
+                                                contentDescription = song.displayTitle,
                                                 iconSize = 16.dp,
                                                 modifier = Modifier.fillMaxSize()
                                             )
@@ -838,7 +839,7 @@ fun QueueMakerScreen(
 
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = song.title,
+                                                text = song.displayTitle,
                                                 fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = NomaOnSurface,
