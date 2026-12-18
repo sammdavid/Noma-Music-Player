@@ -80,6 +80,15 @@ class AudioSourceRepositoryTest {
     }
 
     @Test
+    fun describeErrorUsesDeepestConcreteCause() {
+        val root = IllegalArgumentException("Syntax error in regex")
+        val wrapped = RuntimeException("failed to init", root)
+        assertEquals("Syntax error in regex", AudioSourceRepository.describeError(wrapped))
+        val obfuscated = NoClassDefFoundError("h6.v0")
+        assertEquals("h6.v0", AudioSourceRepository.describeError(obfuscated))
+    }
+
+    @Test
     fun cancellationDetection() {
         assertTrue(AudioSourceRepository.isCancellation(InterruptedException("x")))
         assertFalse(AudioSourceRepository.isCancellation(RuntimeException("network")))

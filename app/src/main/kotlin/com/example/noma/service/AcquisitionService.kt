@@ -87,7 +87,8 @@ class AcquisitionService : Service() {
             val response = YoutubeDL.getInstance().execute(
                 request = request,
                 processId = AcquisitionManager.JOB_PROCESS_ID,
-                redirectErrorStream = true
+                // Keep stderr separate: the library puts stderr into the exception message on failure.
+                redirectErrorStream = false
             ) { progress, _, line ->
                 val fraction = (progress / 100f).coerceIn(0f, 1f)
                 val cleanLine = AcquireStateHelper.cleanStatusLine(line)

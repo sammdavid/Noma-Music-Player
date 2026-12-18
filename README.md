@@ -65,7 +65,7 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 | Audio Engine | AndroidX Media3 (`1.4.1`) — ExoPlayer + MediaSessionService |
 | Image Loading | Coil Compose (`2.7.0`) |
 | Tag Editing | TagLib Android (`1.0.5`) |
-| Audio Acquisition | youtubedl-android `library` (`0.18.1`) + `ffmpeg` (`0.17.2`), GPL-3.0 |
+| Audio Acquisition | youtubedl-android `library` (`0.18.1`) + `ffmpeg` (`0.17.2`), GPL-3.0; bundled yt-dlp `2026.12.12` zipapp overrides the library's outdated script |
 | SDK | `compileSdk` / `targetSdk` **36** (Android 16) · `minSdk` **24** (Android 7.0) |
 
 ---
