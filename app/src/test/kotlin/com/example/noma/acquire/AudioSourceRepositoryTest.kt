@@ -96,9 +96,16 @@ class AudioSourceRepositoryTest {
 
     @Test
     fun statusLineCleaning() {
-        assertEquals("Downloading 42.5%", AcquireStateHelper.cleanStatusLine("[download]  42.5% of 3.20MiB at 1.0MiB/s ETA 00:02"))
-        assertEquals("Processing audio…", AcquireStateHelper.cleanStatusLine("[ExtractAudio] Destination: audio.opus"))
+        assertEquals(
+            "Downloading song",
+            AcquireStateHelper.cleanStatusLine("[download]  42.5% of 3.20MiB at 1.0MiB/s ETA 00:02")
+        )
+        assertEquals("Downloading song", AcquireStateHelper.cleanStatusLine("[download] Destination: audio.webm"))
+        assertEquals("Preparing audio", AcquireStateHelper.cleanStatusLine("[ExtractAudio] Destination: audio.opus"))
+        assertEquals("Fetching song", AcquireStateHelper.cleanStatusLine("[youtube] qVudRvCCNF8: Downloading webpage"))
         assertEquals("", AcquireStateHelper.cleanStatusLine("  "))
-        assertEquals("Some informative line", AcquireStateHelper.cleanStatusLine("\u001B[0mSome informative line\u001B[0m"))
+        // Raw process/JSON output must never be exposed to the UI.
+        assertEquals("", AcquireStateHelper.cleanStatusLine("\u001B[0m{\"id\":\"abc\",\"title\":\"Noise\"}\u001B[0m"))
+        assertEquals("", AcquireStateHelper.cleanStatusLine("\u001B[0mSome informative line\u001B[0m"))
     }
 }

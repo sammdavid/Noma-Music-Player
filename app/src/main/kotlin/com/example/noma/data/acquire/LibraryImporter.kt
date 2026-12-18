@@ -29,7 +29,7 @@ object LibraryImporter {
 
     const val PREFS_NAME = "noma_acquisitions_v1"
     private const val KEY_PREFIX = "acquired_"
-    const val RELATIVE_SUB_DIR = "Music/Noma/"
+    const val RELATIVE_SUB_DIR = DownloadDirectory.DEFAULT_RELATIVE_PATH
     private const val MIN_VALID_FILE_BYTES = 1024L
     private const val DURATION_MATCH_TOLERANCE_SEC = 10
 
@@ -42,7 +42,8 @@ object LibraryImporter {
             val uri: Uri,
             val displayTitle: String,
             val tagsApplied: Boolean,
-            val note: String?
+            val note: String?,
+            val savedTo: String = DownloadDirectory.DEFAULT_RELATIVE_PATH
         ) : ImportOutcome
 
         data class Duplicate(val existingSongId: Long) : ImportOutcome
@@ -132,7 +133,13 @@ object LibraryImporter {
             ?.takeIf { it > 0L }
     }
 
-    private fun saveProvenance(context: Context, target: AcquireTarget, songId: Long, uri: Uri) {
+    private fun saveProvenance(
+        context: Context,
+        target: AcquireTarget,
+        songId: Long,
+        uri: Uri,
+        savedTo: String
+    ) {
         val payload = JSONObject()
             .put("deezerTrackId", target.deezerTrackId)
             .put("songId", songId)
@@ -140,6 +147,7 @@ object LibraryImporter {
             .put("title", target.title)
             .put("artist", target.artist)
             .put("album", target.album)
+            .put("savedTo", savedTo)
             .put("acquiredAt", System.currentTimeMillis())
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -173,11 +181,13 @@ object LibraryImporter {
             val extension = stagingFile.extension.lowercase().ifBlank { "m4a" }
             val mimeType = mimeTypeForExtension(extension)
             val fileName = sanitizeFileName(target.title, target.artist, extension)
+            val relativeDir = DownloadDirectory.currentRelativePath(context)
+            val savedTo = DownloadDirectory.displayPath(relativeDir)
 
             val written = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                writeWithMediaStore(context, stagingFile, fileName, mimeType)
+                writeWithMediaStore(context, stagingFile, fileName, mimeType, relativeDir)
             } else {
-                writeLegacy(context, stagingFile, fileName, mimeType)
+                writeLegacy(context, stagingFile, fileName, mimeType, relativeDir)
             }
             val uri = when (written) {
                 is WriteResult.Success -> written.uri
@@ -226,14 +236,15 @@ object LibraryImporter {
                 findExistingTrack(context, target)?.id ?: 0L
             }
             if (resolvedSongId > 0L) {
-                saveProvenance(context, target, resolvedSongId, uri)
+                saveProvenance(context, target, resolvedSongId, uri, savedTo)
             }
             ImportOutcome.Imported(
                 songId = resolvedSongId,
                 uri = uri,
                 displayTitle = "${target.artist} – ${target.title}",
                 tagsApplied = tagsApplied,
-                note = note
+                note = note,
+                savedTo = savedTo
             )
         }
 
@@ -246,18 +257,20 @@ object LibraryImporter {
         context: Context,
         source: File,
         fileName: String,
-        mimeType: String
+        mimeType: String,
+        relativeDir: String
     ): WriteResult {
         val cr = context.contentResolver
+        val savedTo = DownloadDirectory.displayPath(relativeDir)
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_SUB_DIR)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, relativeDir)
             put(MediaStore.Audio.Media.IS_MUSIC, 1)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
         val insertedUri = runCatching { cr.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) }
-            .getOrNull() ?: return WriteResult.Failure("Could not create the file in your music library")
+            .getOrNull() ?: return WriteResult.Failure("Could not create the file in $savedTo")
         return try {
             cr.openOutputStream(insertedUri, "w")?.use { out ->
                 source.inputStream().use { input -> input.copyTo(out) }
@@ -281,14 +294,17 @@ object LibraryImporter {
         context: Context,
         source: File,
         fileName: String,
-        mimeType: String
+        mimeType: String,
+        relativeDir: String
     ): WriteResult {
         return try {
             val musicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-            val subDir = RELATIVE_SUB_DIR.removePrefix("Music/").trim('/')
+            val subDir = relativeDir.removePrefix("Music/").trim('/')
             val targetDir = if (subDir.isEmpty()) musicRoot else File(musicRoot, subDir)
             if (!targetDir.exists() && !targetDir.mkdirs()) {
-                return WriteResult.Failure("Could not create the music folder")
+                return WriteResult.Failure(
+                    "Could not create ${DownloadDirectory.displayPath(relativeDir)}"
+                )
             }
             val outFile = File(targetDir, fileName)
             FileOutputStream(outFile).use { out ->

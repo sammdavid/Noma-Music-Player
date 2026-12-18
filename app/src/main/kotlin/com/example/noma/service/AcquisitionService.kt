@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -42,6 +43,12 @@ class AcquisitionService : Service() {
     @Volatile
     private var running: Boolean = false
 
+    @Volatile
+    private var activeJob: AcquisitionJob? = null
+
+    @Volatile
+    private var pendingJob: AcquisitionJob? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -52,23 +59,49 @@ class AcquisitionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action ?: ACTION_START) {
             ACTION_CANCEL -> {
-                AcquisitionManager.killRunningProcess()
+                AcquisitionManager.requestCancel()
+                if (!running) {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
         }
-        if (running) return START_NOT_STICKY
 
         val job = intent?.getStringExtra(EXTRA_JOB)?.let { raw ->
             runCatching { Json.decodeFromString<AcquisitionJob>(raw) }.getOrNull()
         } ?: return START_NOT_STICKY
 
-        running = true
-        startForegroundCompat(buildProgressNotification(job, 0f, AcquisitionPhase.Downloading, "Preparing yt-dlp…"))
-        scope.launch { runJob(job) }
+        if (running) {
+            // A cancelled job may still be cleaning up; queue this one instead of dropping it.
+            pendingJob = job
+            return START_NOT_STICKY
+        }
+        startJob(job)
         return START_NOT_STICKY
     }
 
+    private fun startJob(job: AcquisitionJob) {
+        running = true
+        activeJob = job
+        startForegroundCompat(
+            buildProgressNotification(
+                job,
+                0f,
+                AcquisitionPhase.Downloading,
+                AcquireStateHelper.STATUS_PREPARING
+            )
+        )
+        scope.launch { runJob(job) }
+    }
+
     override fun onDestroy() {
+        val current = activeJob
+        if (current != null && AcquisitionManager.isCurrentJob(current)) {
+            AcquisitionManager.onFailed(current, "Download was interrupted")
+        }
+        activeJob = null
+        pendingJob = null
         AcquisitionManager.killRunningProcess()
         scope.cancel()
         super.onDestroy()
@@ -84,6 +117,9 @@ class AcquisitionService : Service() {
             val ctx = applicationContext
             AudioSourceRepository.ensureRuntime(ctx)
             val request = AcquisitionManager.buildDownloadRequest(job, stagingDir)
+            var lastNotifyAt = 0L
+            var lastNotifiedPercent = -1
+            var lastNotifiedStatus = ""
             val response = YoutubeDL.getInstance().execute(
                 request = request,
                 processId = AcquisitionManager.JOB_PROCESS_ID,
@@ -93,7 +129,15 @@ class AcquisitionService : Service() {
                 val fraction = (progress / 100f).coerceIn(0f, 1f)
                 val cleanLine = AcquireStateHelper.cleanStatusLine(line)
                 AcquisitionManager.onProgress(job, fraction, AcquisitionPhase.Downloading, cleanLine)
-                notifyProgress(job, fraction, AcquisitionPhase.Downloading, cleanLine)
+                val percent = (fraction * 100f).toInt()
+                val now = SystemClock.elapsedRealtime()
+                val statusChanged = cleanLine.isNotEmpty() && cleanLine != lastNotifiedStatus
+                if (statusChanged || percent >= lastNotifiedPercent + 2 || now - lastNotifyAt >= 500L) {
+                    if (cleanLine.isNotEmpty()) lastNotifiedStatus = cleanLine
+                    lastNotifiedPercent = percent
+                    lastNotifyAt = now
+                    notifyProgress(job, fraction, AcquisitionPhase.Downloading, lastNotifiedStatus)
+                }
             }
             Log.d(TAG, "yt-dlp finished in ${response.elapsedTime}ms (exit ${response.exitCode})")
 
@@ -111,8 +155,13 @@ class AcquisitionService : Service() {
                 return
             }
 
-            AcquisitionManager.onProgress(job, 1f, AcquisitionPhase.Importing, "Adding to your library…")
-            notifyProgress(job, 1f, AcquisitionPhase.Importing, "Adding to your library…")
+            AcquisitionManager.onProgress(
+                job,
+                1f,
+                AcquisitionPhase.Importing,
+                AcquireStateHelper.STATUS_IMPORTING
+            )
+            notifyProgress(job, 1f, AcquisitionPhase.Importing, AcquireStateHelper.STATUS_IMPORTING)
 
             when (val outcome = LibraryImporter.importAudio(ctx, job.target, produced!!)) {
                 is LibraryImporter.ImportOutcome.Imported -> {
@@ -148,9 +197,16 @@ class AcquisitionService : Service() {
             }
         } finally {
             runCatching { stagingDir.deleteRecursively() }
-            running = false
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            if (activeJob == job) activeJob = null
+            val next = pendingJob
+            pendingJob = null
+            if (next != null && next != job) {
+                startJob(next)
+            } else {
+                running = false
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
@@ -208,14 +264,15 @@ class AcquisitionService : Service() {
         line: String
     ): Notification {
         val percent = (fraction.coerceIn(0f, 1f) * 100f).toInt()
+        val status = line.trim().ifBlank { AcquireStateHelper.STATUS_FETCHING }
         val title = when (phase) {
             AcquisitionPhase.Downloading -> "Acquiring ${job.target.title}"
-            AcquisitionPhase.Importing -> "Importing ${job.target.title}"
+            AcquisitionPhase.Importing -> "Adding to library"
         }
         val text = when (phase) {
             AcquisitionPhase.Downloading ->
-                if (percent > 0) "${job.target.artist} · $percent%" else "${job.target.artist} · Starting…"
-            AcquisitionPhase.Importing -> "${job.target.artist} · Adding to your library…"
+                if (percent > 0) "$status · $percent%" else status
+            AcquisitionPhase.Importing -> "${job.target.artist} · ${AcquireStateHelper.STATUS_IMPORTING}"
         }
         val cancelIntent = Intent(this, AcquisitionService::class.java).apply { action = ACTION_CANCEL }
         val cancelPending = PendingIntent.getService(
