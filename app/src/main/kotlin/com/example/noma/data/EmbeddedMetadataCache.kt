@@ -2,6 +2,7 @@ package com.example.noma.data
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import com.kyant.taglib.TagLib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -43,7 +44,7 @@ object EmbeddedMetadataCache {
                 retriever.setDataSource(context, song.uri)
                 val rawDate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
                     ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
+                    ?.takeIf { it.isNotEmpty() && !isMp4EpochPlaceholder(it) }
                 val rawYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() && it != "0" }
@@ -55,7 +56,9 @@ object EmbeddedMetadataCache {
                     ?.takeIf { it > 0 }
                     ?.div(1000)
 
-                val formattedDate = formatReleaseDate(rawDate)
+                val tagLibDate = if (rawDate == null) readTagLibReleaseDate(context, song) else null
+                val formattedDate = formatReleaseDate(tagLibDate)
+                    ?: formatReleaseDate(rawDate)
                     ?: formatReleaseDate(rawYear)
                     ?: song.year?.toString()
                 CachedEmbeddedMetadata(
@@ -74,9 +77,32 @@ object EmbeddedMetadataCache {
         return loaded
     }
 
+    private fun isMp4EpochPlaceholder(raw: String): Boolean {
+        val compact = raw.trim()
+        return compact.startsWith("1904-01-01") || compact.startsWith("19040101")
+    }
+
+    private fun readTagLibReleaseDate(context: Context, song: Song): String? {
+        return runCatching {
+            context.contentResolver.openFileDescriptor(song.uri, "r")?.use { pfd ->
+                val map = TagLib.getMetadata(pfd.dup().detachFd(), readPictures = false)?.propertyMap
+                    ?: return@use null
+                for (key in arrayOf("DATE", "YEAR", "ORIGINALDATE")) {
+                    val value = map.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
+                        ?.value?.firstOrNull()?.trim()
+                    if (!value.isNullOrEmpty() && !isMp4EpochPlaceholder(value)) {
+                        return@use value
+                    }
+                }
+                null
+            }
+        }.getOrNull()
+    }
+
     fun formatReleaseDate(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val trimmed = raw.trim()
+        if (isMp4EpochPlaceholder(trimmed)) return null
         val match = ISO_DATE_REGEX.find(trimmed) ?: COMPACT_DATE_REGEX.find(trimmed)
         if (match != null) {
             val (y, m, d) = match.destructured
