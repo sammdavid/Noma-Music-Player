@@ -38,10 +38,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -451,53 +451,24 @@ fun NowPlayingScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = buildAnnotatedString {
-                            append(activeSong?.artist ?: "Unknown Artist")
-                            if (!activeSong?.album.isNullOrBlank()) {
-                                withStyle(
-                                    SpanStyle(
-                                        fontSize = 8.sp,
-                                        color = NowPlayingOutline,
-                                        baselineShift = BaselineShift(0.12f)
-                                    )
-                                ) {
-                                    append("   ·   ")
-                                }
-                                append(activeSong.album)
-                            }
-                        },
+                        text = activeSong?.artist ?: "Unknown Artist",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = NowPlayingOnSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    // Plain unboxed file format specification (strictly no badges or pills)
-                    Text(
-                        text = buildString {
-                            append(activeSong?.codec ?: "FLAC")
-                            append(" • ")
-                            val format = audioFormat
-                            if (!format.isNullOrBlank()) {
-                                append(format)
-                            } else {
-                                if (activeSong?.codec == "FLAC") {
-                                    append("24-bit / 96 kHz")
-                                } else {
-                                    append("16-bit / 44.1 kHz")
-                                }
-                            }
-                            if (eqSettings.enabled) {
-                                append(" • EQ")
-                            }
-                        },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = NowPlayingOnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!activeSong?.album.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = activeSong.album,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = NowPlayingOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.weight(0.5f))
@@ -616,7 +587,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Notes,
+                            imageVector = Icons.Default.Mic,
                             contentDescription = "Lyrics",
                             tint = NowPlayingOnSurface,
                             modifier = Modifier.size(20.dp)

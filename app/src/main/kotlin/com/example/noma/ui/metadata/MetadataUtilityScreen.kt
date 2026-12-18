@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -68,7 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -78,6 +81,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -518,7 +523,6 @@ private fun TrackTagEditorDialog(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val cardStyle = rememberHomeCardStyle()
 
     var isLoadingTags by remember(song.id) { mutableStateOf(true) }
     var rawPropertyMap by remember(song.id) { mutableStateOf(com.kyant.taglib.PropertyMap()) }
@@ -536,29 +540,10 @@ private fun TrackTagEditorDialog(
     var trackNumber by remember(song.id) { mutableStateOf(song.trackNumber?.toString() ?: "") }
 
     // 5-Provider Per-Tag Suggestions state
-    var onlineQuery by remember(song.id) { mutableStateOf("${song.title} ${song.artist}".trim()) }
-    var isFetchingProviders by remember(song.id) { mutableStateOf(false) }
     var suggestions by remember(song.id) { mutableStateOf(AggregatedTagSuggestions()) }
 
     var isSaving by remember(song.id) { mutableStateOf(false) }
     var pendingSaveAfterPermission by remember(song.id) { mutableStateOf(false) }
-
-    fun runProviderLookup() {
-        if (isFetchingProviders) return
-        focusManager.clearFocus()
-        scope.launch {
-            isFetchingProviders = true
-            suggestions = MetadataTagRepository.fetchAggregatedTagSuggestions(
-                query = onlineQuery,
-                hintTitle = title,
-                hintArtist = artist,
-                hintAlbum = album,
-                hintDurationMs = song.duration,
-                isManualQuery = true
-            )
-            isFetchingProviders = false
-        }
-    }
 
     // Load file tags and automatically fetch per-tag suggestions across all 5 keyless providers
     LaunchedEffect(song.id) {
@@ -573,19 +558,17 @@ private fun TrackTagEditorDialog(
         trackNumber = loaded.trackNumber
         embeddedCoverBytes = loaded.embeddedCoverBytes
         rawPropertyMap = loaded.rawPropertyMap
-        onlineQuery = "${loaded.title} ${loaded.artist}".trim()
+        val lookupQuery = "${loaded.title} ${loaded.artist}".trim()
         isLoadingTags = false
 
-        isFetchingProviders = true
         suggestions = MetadataTagRepository.fetchAggregatedTagSuggestions(
-            query = onlineQuery,
+            query = lookupQuery,
             hintTitle = loaded.title,
             hintArtist = loaded.artist,
             hintAlbum = loaded.album,
             hintDurationMs = song.duration,
             isManualQuery = false
         )
-        isFetchingProviders = false
     }
 
     val coverPicker = rememberLauncherForActivityResult(
@@ -657,11 +640,6 @@ private fun TrackTagEditorDialog(
         }
     }
 
-    val activeCoverBitmap = remember(newCoverBytes, embeddedCoverBytes) {
-        val bytes = newCoverBytes ?: embeddedCoverBytes
-        bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
-    }
-
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -673,60 +651,50 @@ private fun TrackTagEditorDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // ── Editor Top Bar ───────────────────────────────────────────────
+            // ── 1. Top Header Bar (Unboxed Editorial Style) ──────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MetaHorizontalMargin, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(start = 8.dp, end = MetaHorizontalMargin, top = 8.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                IconButton(
+                    onClick = onDismiss,
+                    enabled = !isSaving
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(cardStyle.fillBrush)
-                            .border(1.dp, cardStyle.borderBrush, CircleShape)
-                            .clickable(enabled = !isSaving, onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = NomaOnSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${song.codec ?: "Audio"} · ${song.formattedDuration()}",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NomaOnSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Edit Metadata",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NomaOnSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = NomaOnSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp)
+                ) {
+                    Text(
+                        text = "Metadata",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NomaOnSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "Edit Metadata",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NomaOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(NomaOnSurface)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !isSaving && !isLoadingTags) {
                             focusManager.clearFocus()
                             performWrite { sender ->
@@ -735,21 +703,21 @@ private fun TrackTagEditorDialog(
                                 )
                             }
                         }
-                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(
-                            color = NomaOnPrimary,
+                            color = NomaOnSurface,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
                         Text(
-                            text = "Save to file",
-                            fontSize = 12.5.sp,
+                            text = "Save",
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = NomaOnPrimary
+                            color = NomaOnSurface
                         )
                     }
                 }
@@ -768,518 +736,214 @@ private fun TrackTagEditorDialog(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = MetaHorizontalMargin)
-                        .padding(top = 4.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(top = 6.dp, bottom = 40.dp)
                 ) {
-                    // ── 1. Live Track Preview & Cover Art Card ───────────────
-                    Column(
+                    // ── 2. Cover Art Selector ────────────────────────────────
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Cover Art",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NomaOnSurfaceVariant
+                        )
+                        if (isDownloadingCover) {
+                            CircularProgressIndicator(
+                                color = NomaOnSurfaceVariant,
+                                strokeWidth = 1.5.dp,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardStyle.fillBrush)
-                            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
-                            .padding(16.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(62.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, NomaOutlineVariant.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
-                            ) {
-                                if (activeCoverBitmap != null) {
-                                    Image(
-                                        bitmap = activeCoverBitmap.asImageBitmap(),
-                                        contentDescription = "Active cover art",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    TrackArtwork(
-                                        artworkUri = song.albumArtUri,
-                                        contentDescription = title,
-                                        iconSize = 24.dp,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = album.trim().ifEmpty { "Unknown Album" },
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NomaOnSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = title.trim().ifEmpty { "Untitled Track" },
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NomaOnSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = artist.trim().ifEmpty { "Unknown Artist" },
-                                    fontSize = 12.5.sp,
-                                    color = NomaOnSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        // Current embedded cover
+                        val currentBitmap = remember(embeddedCoverBytes) {
+                            embeddedCoverBytes?.let {
+                                runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.75.dp)
-                                .background(NomaOutlineVariant.copy(alpha = 0.28f))
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        CoverChoiceTile(
+                            label = "Current",
+                            isSelected = selectedCoverSource == "Current",
+                            onClick = {
+                                newCoverBytes = null
+                                selectedCoverSource = "Current"
+                            }
                         ) {
-                            Text(
-                                text = "Cover Art",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NomaOnSurface
-                            )
-                            if (isDownloadingCover) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = NomaOnSurfaceVariant,
-                                        strokeWidth = 1.8.dp,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "Downloading...",
-                                        fontSize = 11.5.sp,
-                                        color = NomaOnSurfaceVariant
-                                    )
-                                }
+                            if (currentBitmap != null) {
+                                Image(
+                                    bitmap = currentBitmap.asImageBitmap(),
+                                    contentDescription = "Current cover",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             } else {
-                                Text(
-                                    text = selectedCoverSource,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NomaOnSurfaceVariant
+                                TrackArtwork(
+                                    artworkUri = song.albumArtUri,
+                                    contentDescription = song.title,
+                                    iconSize = 20.dp,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // 1. Current embedded cover
-                            val currentBitmap = remember(embeddedCoverBytes) {
-                                embeddedCoverBytes?.let {
+                        // Gallery pick
+                        val customBitmap = remember(newCoverBytes, selectedCoverSource) {
+                            if (selectedCoverSource == "Gallery") {
+                                newCoverBytes?.let {
                                     runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
                                 }
-                            }
-                            CoverChoiceTile(
-                                label = "Current",
-                                isSelected = selectedCoverSource == "Current",
-                                onClick = {
-                                    newCoverBytes = null
-                                    selectedCoverSource = "Current"
-                                }
-                            ) {
-                                if (currentBitmap != null) {
-                                    Image(
-                                        bitmap = currentBitmap.asImageBitmap(),
-                                        contentDescription = "Current cover",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    TrackArtwork(
-                                        artworkUri = song.albumArtUri,
-                                        contentDescription = song.title,
-                                        iconSize = 24.dp,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-
-                            // 2. Custom gallery pick
-                            val customBitmap = remember(newCoverBytes, selectedCoverSource) {
-                                if (selectedCoverSource == "Gallery") {
-                                    newCoverBytes?.let {
-                                        runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
-                                    }
-                                } else null
-                            }
-                            CoverChoiceTile(
-                                label = "Gallery",
-                                isSelected = selectedCoverSource == "Gallery",
-                                onClick = {
-                                    coverPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            ) {
-                                if (customBitmap != null) {
-                                    Image(
-                                        bitmap = customBitmap.asImageBitmap(),
-                                        contentDescription = "Gallery cover",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(NomaSurfaceContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Image,
-                                            contentDescription = "Pick from gallery",
-                                            tint = NomaOnSurfaceVariant,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3. Provider cover options
-                            suggestions.covers.forEach { cover ->
-                                CoverChoiceTile(
-                                    label = cover.provider,
-                                    isSelected = selectedCoverSource == cover.provider,
-                                    onClick = {
-                                        scope.launch {
-                                            isDownloadingCover = true
-                                            val downloaded = MetadataTagRepository.downloadCoverBytes(cover.url)
-                                            isDownloadingCover = false
-                                            if (downloaded != null) {
-                                                newCoverBytes = downloaded
-                                                selectedCoverSource = cover.provider
-                                            } else {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Could not download ${cover.provider} cover",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    AsyncImage(
-                                        model = cover.url,
-                                        contentDescription = "${cover.provider} cover",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
+                            } else null
                         }
-                    }
-
-                    // ── 2. Provider Lookup Card ──────────────────────────────
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardStyle.fillBrush)
-                            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        CoverChoiceTile(
+                            label = "Gallery",
+                            isSelected = selectedCoverSource == "Gallery",
+                            onClick = {
+                                coverPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         ) {
-                            Text(
-                                text = "Provider Lookup",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NomaOnSurface
-                            )
-                            if (isFetchingProviders) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = NomaOnSurfaceVariant,
-                                        strokeWidth = 1.8.dp,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "Scanning 5 sources...",
-                                        fontSize = 11.5.sp,
-                                        color = NomaOnSurfaceVariant
-                                    )
-                                }
+                            if (customBitmap != null) {
+                                Image(
+                                    bitmap = customBitmap.asImageBitmap(),
+                                    contentDescription = "Gallery cover",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             } else {
-                                val count = suggestions.respondedProviders.size
-                                Text(
-                                    text = if (count > 0) "$count of 5 matched" else "Offline / no match",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NomaOnSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = onlineQuery,
-                                onValueChange = { onlineQuery = it },
-                                textStyle = TextStyle(
-                                    fontFamily = PlusJakartaSansFamily,
-                                    fontSize = 13.5.sp,
-                                    color = NomaOnSurface
-                                ),
-                                placeholder = {
-                                    Text(
-                                        text = "Search song or English title...",
-                                        fontFamily = PlusJakartaSansFamily,
-                                        fontSize = 13.sp,
-                                        color = NomaOnSurfaceVariant
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(NomaSurfaceContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Image,
+                                        contentDescription = "Pick from gallery",
+                                        tint = NomaOnSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { runProviderLookup() }),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = NomaSurfaceLow,
-                                    unfocusedContainerColor = NomaSurfaceLow,
-                                    focusedBorderColor = NomaOnSurface,
-                                    unfocusedBorderColor = NomaOutlineVariant.copy(alpha = 0.30f),
-                                    focusedTextColor = NomaOnSurface,
-                                    unfocusedTextColor = NomaOnSurface
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(NomaOnSurface)
-                                    .clickable(enabled = !isFetchingProviders) { runProviderLookup() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Refresh providers",
-                                    tint = NomaOnPrimary,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                                }
                             }
                         }
 
-                        if (suggestions.matches.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(NomaSurfaceLow)
-                                    .border(1.dp, NomaOutlineVariant.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                suggestions.matches.forEachIndexed { idx, m ->
-                                    val durText = m.durationMs?.let { ms ->
-                                        val s = ms / 1000L
-                                        "%d:%02d".format(s / 60L, s % 60L)
-                                    }
-                                    val metaBits = listOfNotNull(
-                                        m.releaseDate?.take(4),
-                                        durText
-                                    ).joinToString(" · ")
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = m.provider,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = NomaOnSurface,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(NomaSurfaceContainer)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                        Text(
-                                            text = "${m.matchedTitle} — ${m.matchedArtist}",
-                                            fontSize = 11.5.sp,
-                                            color = NomaOnSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (metaBits.isNotEmpty()) {
-                                            Text(
-                                                text = metaBits,
-                                                fontSize = 10.5.sp,
-                                                color = NomaOnSurfaceVariant,
-                                                maxLines = 1
-                                            )
+                        // Provider cover thumbnails (Apple Music, Deezer, etc.)
+                        suggestions.covers.forEach { cover ->
+                            CoverChoiceTile(
+                                label = cover.provider,
+                                isSelected = selectedCoverSource == cover.provider,
+                                onClick = {
+                                    scope.launch {
+                                        isDownloadingCover = true
+                                        val downloaded = MetadataTagRepository.downloadCoverBytes(cover.url)
+                                        isDownloadingCover = false
+                                        if (downloaded != null) {
+                                            newCoverBytes = downloaded
+                                            selectedCoverSource = cover.provider
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Could not download ${cover.provider} cover",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
-                                    if (idx < suggestions.matches.lastIndex) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(0.6.dp)
-                                                .background(NomaOutlineVariant.copy(alpha = 0.22f))
-                                        )
-                                    }
                                 }
+                            ) {
+                                AsyncImage(
+                                    model = cover.url,
+                                    contentDescription = "${cover.provider} cover",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                         }
                     }
 
-                    // ── 3. Grouped Core Track Details Card ───────────────────
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardStyle.fillBrush)
-                            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        MetaCardHeader(
-                            title = "Track Details",
-                            trailingText = "Tap chip to apply"
-                        )
+                    Spacer(modifier = Modifier.height(26.dp))
 
-                        TagFieldWithSuggestions(
+                    // ── 3. Metadata Form (Unboxed Underline Inputs) ──────────
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        UnderlineTagField(
                             label = "Title",
                             value = title,
                             onValueChange = { title = it },
+                            placeholder = "Add title",
                             suggestions = suggestions.titles
                         )
 
-                        TagFieldWithSuggestions(
+                        UnderlineTagField(
                             label = "Artist",
                             value = artist,
                             onValueChange = { artist = it },
+                            placeholder = "Add artist",
                             suggestions = suggestions.artists
                         )
 
-                        TagFieldWithSuggestions(
+                        UnderlineTagField(
                             label = "Genre",
                             value = genre,
                             onValueChange = { genre = it },
+                            placeholder = "Add genre",
                             suggestions = suggestions.genres
                         )
-                    }
 
-                    // ── 4. Grouped Album & Release Info Card ─────────────────
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardStyle.fillBrush)
-                            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        MetaCardHeader(
-                            title = "Release Info"
-                        )
-
-                        TagFieldWithSuggestions(
+                        UnderlineTagField(
                             label = "Album",
                             value = album,
                             onValueChange = { album = it },
+                            placeholder = "Add album",
                             suggestions = suggestions.albums
                         )
 
-                        TagFieldWithSuggestions(
+                        UnderlineTagField(
                             label = "Album Artist",
                             value = albumArtist,
                             onValueChange = { albumArtist = it },
+                            placeholder = "Add album artist",
                             suggestions = suggestions.albumArtists
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            TagFieldWithSuggestions(
+                            UnderlineTagField(
                                 label = "Release Date",
                                 value = date,
                                 onValueChange = { date = it },
                                 placeholder = "YYYY-MM-DD",
-                                suggestions = emptyList(),
-                                modifier = Modifier.weight(1.4f)
+                                suggestions = suggestions.releaseDates,
+                                modifier = Modifier.weight(1f)
                             )
-                            TagFieldWithSuggestions(
+
+                            UnderlineTagField(
                                 label = "Track #",
                                 value = trackNumber,
                                 onValueChange = { trackNumber = it.filter { ch -> ch.isDigit() } },
                                 placeholder = "1",
                                 keyboardType = KeyboardType.Number,
-                                suggestions = emptyList(),
+                                imeAction = ImeAction.Done,
+                                suggestions = suggestions.trackNumbers,
+                                onSuggestionSelect = { trackNumber = it.filter { ch -> ch.isDigit() } },
                                 modifier = Modifier.weight(1f)
                             )
                         }
-
-                        if (suggestions.releaseDates.isNotEmpty()) {
-                            SuggestionChipStrip(
-                                fieldPrefix = "Date",
-                                currentValue = date,
-                                suggestions = suggestions.releaseDates,
-                                onSelect = { date = it }
-                            )
-                        }
-
-                        if (suggestions.trackNumbers.isNotEmpty()) {
-                            SuggestionChipStrip(
-                                fieldPrefix = "Track #",
-                                currentValue = trackNumber,
-                                suggestions = suggestions.trackNumbers,
-                                onSelect = { trackNumber = it.filter { ch -> ch.isDigit() } }
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(NomaOutlineVariant.copy(alpha = 0.24f))
-                        )
-
-                        Text(
-                            text = "Embedded lyrics and untouched audio tags remain intact when saving.",
-                            fontSize = 11.5.sp,
-                            color = NomaOnSurfaceVariant
-                        )
                     }
                 }
             }
@@ -1297,45 +961,28 @@ private fun CoverChoiceTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(74.dp)
+            .width(64.dp)
             .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(56.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .border(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) NomaOnSurface else MetaSubtleBorder,
-                    shape = RoundedCornerShape(12.dp)
+                    width = if (isSelected) 1.75.dp else 1.dp,
+                    color = if (isSelected) NomaOnSurface else NomaOutlineVariant.copy(alpha = 0.28f),
+                    shape = RoundedCornerShape(8.dp)
                 )
         ) {
             content()
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(NomaOnSurface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = NomaOnPrimary,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
-            }
         }
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
-            fontSize = 10.5.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 11.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (isSelected) NomaOnSurface else NomaOnSurfaceVariant,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1343,127 +990,95 @@ private fun CoverChoiceTile(
 }
 
 @Composable
-private fun TagFieldWithSuggestions(
+private fun UnderlineTagField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     suggestions: List<TagSuggestion>,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    onSuggestionSelect: (String) -> Unit = onValueChange
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    val topSuggestion = remember(suggestions, value) {
+        suggestions.firstOrNull { option ->
+            option.value.isNotBlank() &&
+                !option.value.trim().equals(value.trim(), ignoreCase = true)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = label,
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = NomaOnSurfaceVariant
         )
 
-        OutlinedTextField(
+        Spacer(modifier = Modifier.height(6.dp))
+
+        BasicTextField(
             value = value,
             onValueChange = onValueChange,
+            singleLine = true,
             textStyle = TextStyle(
                 fontFamily = PlusJakartaSansFamily,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal,
                 color = NomaOnSurface
             ),
-            placeholder = placeholder?.let {
-                {
-                    Text(
-                        text = it,
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 13.sp,
-                        color = NomaOnSurfaceVariant
-                    )
-                }
-            },
-            singleLine = true,
+            cursorBrush = SolidColor(NomaOnSurface),
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboardType,
-                imeAction = ImeAction.Next
+                imeAction = imeAction
             ),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = NomaSurfaceLow,
-                unfocusedContainerColor = NomaSurfaceLow,
-                focusedBorderColor = NomaOnSurface,
-                unfocusedBorderColor = NomaOutlineVariant.copy(alpha = 0.28f),
-                focusedTextColor = NomaOnSurface,
-                unfocusedTextColor = NomaOnSurface
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (suggestions.isNotEmpty()) {
-            SuggestionChipStrip(
-                fieldPrefix = null,
-                currentValue = value,
-                suggestions = suggestions,
-                onSelect = onValueChange
-            )
-        }
-    }
-}
-
-@Composable
-private fun SuggestionChipStrip(
-    fieldPrefix: String?,
-    currentValue: String,
-    suggestions: List<TagSuggestion>,
-    onSelect: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        suggestions.forEach { option ->
-            val isSelected = currentValue.trim().equals(option.value.trim(), ignoreCase = true)
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) NomaOnSurface else NomaSurfaceLow)
-                    .border(
-                        width = 1.dp,
-                        color = if (isSelected) NomaOnSurface else NomaOutlineVariant.copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelect(option.value) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
                 ) {
-                    if (option.hasConsensus) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Multiple providers agree",
-                            tint = if (isSelected) NomaOnPrimary else NomaOnSurface,
-                            modifier = Modifier.size(11.dp)
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(
+                            text = placeholder,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 15.sp,
+                            color = NomaOnSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = if (fieldPrefix != null) "$fieldPrefix: ${option.value}" else option.value,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) NomaOnPrimary else NomaOnSurface,
-                        maxLines = 1
-                    )
+                    innerTextField()
                 }
-                Text(
-                    text = option.providerLabel,
-                    fontSize = 9.5.sp,
-                    color = if (isSelected) NomaOnPrimary.copy(alpha = 0.78f) else NomaOnSurfaceVariant,
-                    maxLines = 1
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isFocused = it.isFocused }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    if (isFocused) NomaOnSurface else NomaOutlineVariant.copy(alpha = 0.35f)
                 )
-            }
+        )
+
+        if (topSuggestion != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Use: ${topSuggestion.value} · ${topSuggestion.providerLabel}",
+                fontSize = 12.sp,
+                color = NomaOnSurfaceVariant,
+                textDecoration = TextDecoration.Underline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { onSuggestionSelect(topSuggestion.value) }
+            )
         }
     }
 }

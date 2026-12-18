@@ -510,7 +510,7 @@ private fun HeroTrackShowcaseCard(
     var extraMeta by remember(activeSong?.id) {
         mutableStateOf(activeSong?.let { EmbeddedMetadataCache.getCached(it.id) } ?: CachedEmbeddedMetadata())
     }
-    LaunchedEffect(activeSong?.id) {
+    LaunchedEffect(activeSong) {
         val song = activeSong ?: return@LaunchedEffect
         extraMeta = EmbeddedMetadataCache.getOrLoad(context, song)
     }
