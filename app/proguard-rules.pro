@@ -22,3 +22,13 @@
 # Keep Media3 & Navigation3 reflection targets
 -keep class androidx.media3.** { *; }
 
+# youtubedl-android unpacks its Python runtime via commons-compress, which instantiates
+# archive extra-field classes reflectively (without these keeps R8 strips their constructors).
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.youtubedl_common.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
+-keep class org.apache.commons.compress.** { *; }
+-keep class org.apache.commons.io.** { *; }
+-dontwarn org.apache.commons.compress.**
+-dontwarn com.fasterxml.jackson.**
+

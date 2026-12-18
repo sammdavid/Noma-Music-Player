@@ -34,7 +34,20 @@ object TrackMatcher {
 
     private val DIACRITICS = Regex("\\p{M}+")
     private val NON_ALNUM = Regex("[^a-z0-9]+")
-    private val BRACKETED = Regex("\\([^)]*\\)|\\[[^]]*]|\\{[^}]*}")
+    // ICU regex (Android) rejects an unescaped `]` after `^` in a negated class, unlike desktop Java.
+    /** Removes (...) / [...] / {...} groups with a plain scan (Android's ICU regex rejects some negated classes). */
+    internal fun stripBracketed(input: String): String {
+        val out = StringBuilder(input.length)
+        var depth = 0
+        for (ch in input) {
+            when (ch) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> if (depth > 0) depth-- else out.append(ch)
+                else -> if (depth == 0) out.append(ch)
+            }
+        }
+        return out.toString()
+    }
 
     /** Noise tokens that appear in uploader titles but carry no identity information. */
     private val TITLE_NOISE = setOf(
@@ -69,9 +82,8 @@ object TrackMatcher {
 
     private fun tokens(input: String): List<String> = normalize(input).split(' ').filter { it.isNotEmpty() }
 
-    /** Title with bracketed suffixes and uploader noise tokens removed. */
     internal fun titleCore(input: String): List<String> {
-        val stripped = BRACKETED.replace(input, " ")
+        val stripped = stripBracketed(input)
         return tokens(stripped).filter { it !in TITLE_NOISE }
     }
 

@@ -111,6 +111,7 @@ import com.example.noma.data.MetadataTagRepository
 import com.example.noma.data.MusicFolderFilter
 import com.example.noma.data.Song
 import com.example.noma.data.UpdateCheckResult
+import com.example.noma.data.acquire.DownloadDirectory
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.service.CompanionServerService
 import com.example.noma.ui.components.AppUpdateDialog
@@ -163,6 +164,10 @@ fun ProfileScreen(
     var draftName by remember(savedUserName) { mutableStateOf(savedUserName) }
     var isEditingName by remember { mutableStateOf(false) }
     var showDetectedFoldersDialog by remember { mutableStateOf(false) }
+    var downloadDirectory by remember {
+        mutableStateOf(DownloadDirectory.currentRelativePath(context))
+    }
+    var showDownloadDirectoryDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(scrollState) {
         var prevOffset = scrollState.value
@@ -215,6 +220,30 @@ fun ProfileScreen(
                     else -> "Reading ${added.displayName} · $totalTracks tracks"
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val downloadFolderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            val filter = MusicFolderFilter.fromTreeUri(treeUri)
+            val normalized = filter?.let { DownloadDirectory.fromTreePath(it.volume, it.relativePath) }
+            if (normalized != null) {
+                val saved = DownloadDirectory.save(context, normalized) ?: normalized
+                downloadDirectory = saved
+                Toast.makeText(
+                    context,
+                    "Acquired tracks will save to ${DownloadDirectory.displayPath(saved)}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    "Choose a folder inside internal storage Music/",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -326,6 +355,21 @@ fun ProfileScreen(
                 onOpenDetectedFolders = { showDetectedFoldersDialog = true }
             )
 
+            // ── 3b. Acquire Download Directory Card ──────────────────────────
+            DownloadDirectorySectionCard(
+                cardStyle = cardStyle,
+                relativePath = downloadDirectory,
+                onChange = { showDownloadDirectoryDialog = true },
+                onReset = {
+                    downloadDirectory = DownloadDirectory.reset(context)
+                    Toast.makeText(
+                        context,
+                        "Acquired tracks will save to ${DownloadDirectory.displayPath(downloadDirectory)}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+
             // ── 4. PC Connect (Local LAN / USB Companion Server) ─────────────
             val companionState by CompanionBridge.state.collectAsStateWithLifecycle()
             PcConnectSectionCard(
@@ -411,6 +455,28 @@ fun ProfileScreen(
                     playerViewModel.clearMusicFolders()
                 },
                 onDismiss = { showDetectedFoldersDialog = false }
+            )
+        }
+
+        if (showDownloadDirectoryDialog) {
+            DownloadDirectoryDialog(
+                cardStyle = cardStyle,
+                initialPath = DownloadDirectory.displayPath(downloadDirectory),
+                onDismiss = { showDownloadDirectoryDialog = false },
+                onBrowse = {
+                    showDownloadDirectoryDialog = false
+                    downloadFolderPickerLauncher.launch(null)
+                },
+                onSave = { normalized ->
+                    val saved = DownloadDirectory.save(context, normalized) ?: normalized
+                    downloadDirectory = saved
+                    showDownloadDirectoryDialog = false
+                    Toast.makeText(
+                        context,
+                        "Acquired tracks will save to ${DownloadDirectory.displayPath(saved)}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             )
         }
     }
@@ -1048,6 +1114,326 @@ private fun MusicDirectorySectionCard(
                     color = NomaOnSurface,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+// ── 3b. Acquire Download Directory Card ──────────────────────────────────────
+
+@Composable
+private fun DownloadDirectorySectionCard(
+    cardStyle: SurfaceCardStyle,
+    relativePath: String,
+    onChange: () -> Unit,
+    onReset: () -> Unit
+) {
+    val display = DownloadDirectory.displayPath(relativePath)
+    val isDefault = relativePath == DownloadDirectory.DEFAULT_RELATIVE_PATH
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardStyle.fillBrush)
+            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ProfileCardHeader(
+            title = "Download Directory",
+            trailingText = if (isDefault) "Default" else "Reset",
+            onTrailingClick = if (isDefault) null else onReset
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(NomaSurfaceContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = "Download Directory",
+                    tint = NomaOnSurface,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Acquired tracks destination",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NomaOnSurface
+                )
+                Text(
+                    text = "New downloads are saved here and tagged automatically.",
+                    fontSize = 12.sp,
+                    color = NomaOnSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(NomaSurfaceLow)
+                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = null,
+                tint = NomaOnSurfaceVariant,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = "Internal storage / $display",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = NomaOnSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(NomaOnSurface)
+                .clickable(onClick = onChange)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = null,
+                tint = NomaOnPrimary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Change Folder",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = NomaOnPrimary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadDirectoryDialog(
+    cardStyle: SurfaceCardStyle,
+    initialPath: String,
+    onDismiss: () -> Unit,
+    onBrowse: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var input by remember(initialPath) { mutableStateOf(initialPath) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val presets = listOf("Music/Noma", "Music")
+    val submit = {
+        val normalized = DownloadDirectory.normalize(input)
+        if (normalized == null) {
+            error = "Enter a folder inside Music, for example Music/Noma"
+        } else {
+            onSave(normalized)
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(NomaBackground)
+                .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(20.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Download Directory",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NomaOnSurface
+                    )
+                    Text(
+                        text = "Where acquired tracks are saved",
+                        fontSize = 11.5.sp,
+                        color = NomaOnSurfaceVariant
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(NomaCardSurface)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = NomaOnSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Choose a folder inside internal storage Music/. Type a folder name or a path such as Music/Noma or Music/Noma/Opus.",
+                fontSize = 12.sp,
+                color = NomaOnSurfaceVariant,
+                lineHeight = 17.sp
+            )
+
+            OutlinedTextField(
+                value = input,
+                onValueChange = {
+                    input = it
+                    error = null
+                },
+                label = { Text("Folder path", fontSize = 12.sp) },
+                textStyle = TextStyle(
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NomaOnSurface
+                ),
+                singleLine = true,
+                isError = error != null,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NomaSurfaceLow,
+                    unfocusedContainerColor = NomaSurfaceLow,
+                    focusedBorderColor = NomaOnSurface,
+                    unfocusedBorderColor = NomaOutlineVariant.copy(alpha = 0.35f),
+                    focusedLabelColor = NomaOnSurfaceVariant,
+                    unfocusedLabelColor = NomaOnSurfaceVariant,
+                    cursorColor = NomaOnSurface
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = error ?: "Preview: Internal storage / ${DownloadDirectory.displayPath(DownloadDirectory.normalize(input) ?: DownloadDirectory.DEFAULT_RELATIVE_PATH)}",
+                fontSize = 11.5.sp,
+                color = if (error != null) NomaDestructive else NomaOnSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { preset ->
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(NomaSurfaceContainer)
+                            .border(1.dp, NomaOutlineVariant.copy(alpha = 0.30f), CircleShape)
+                            .clickable {
+                                input = preset
+                                error = null
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = preset,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NomaOnSurface
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(NomaSurfaceContainer)
+                    .border(1.dp, NomaOutlineVariant.copy(alpha = 0.30f), CircleShape)
+                    .clickable(onClick = onBrowse)
+                    .padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = null,
+                    tint = NomaOnSurface,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Browse Music folders",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NomaOnSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(NomaSurfaceContainer)
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Cancel",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NomaOnSurface
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(NomaOnSurface)
+                        .clickable(onClick = { submit() })
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Save",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NomaOnPrimary
+                    )
+                }
             }
         }
     }

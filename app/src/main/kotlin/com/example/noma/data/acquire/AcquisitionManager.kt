@@ -40,7 +40,8 @@ sealed interface AcquireState {
         val songId: Long,
         val displayTitle: String,
         val tagsApplied: Boolean,
-        val note: String?
+        val note: String?,
+        val savedTo: String = DownloadDirectory.DEFAULT_RELATIVE_PATH
     ) : AcquireState
 
     data class AlreadyInLibrary(val target: AcquireTarget, val existingSongId: Long) : AcquireState
@@ -66,6 +67,7 @@ object AcquisitionManager {
     val state: StateFlow<AcquireState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var searchGeneration = 0L
 
     @Volatile
     private var cancelRequested = false
@@ -94,6 +96,7 @@ object AcquisitionManager {
         val ctx = context.applicationContext
         searchJob?.cancel()
         AudioSourceRepository.cancelSearch()
+        val generation = ++searchGeneration
         _state.value = AcquireState.Searching(target)
         searchJob = scope.launch {
             var existingSongId: Long? = null
@@ -101,7 +104,7 @@ object AcquisitionManager {
                 existingSongId = runCatching { LibraryImporter.findExistingTrack(ctx, target)?.id }.getOrNull()
                 val raw = AudioSourceRepository.searchCandidates(ctx, target)
                 val ranked = TrackMatcher.rank(target, raw)
-                if (isCurrentSearch(target)) {
+                if (isCurrentSearch(target, generation)) {
                     _state.value = if (ranked.isEmpty()) {
                         AcquireState.NoCandidates(target, existingSongId)
                     } else {
@@ -116,7 +119,7 @@ object AcquisitionManager {
                     return@launch
                 }
                 Log.w(TAG, "Candidate search failed", e)
-                if (isCurrentSearch(target)) {
+                if (isCurrentSearch(target, generation)) {
                     _state.value = AcquireState.SearchFailed(
                         target = target,
                         message = AudioSourceRepository.describeError(e)
@@ -127,6 +130,7 @@ object AcquisitionManager {
     }
 
     fun cancelSearch() {
+        searchGeneration++
         searchJob?.cancel()
         searchJob = null
         AudioSourceRepository.cancelSearch()
@@ -142,7 +146,8 @@ object AcquisitionManager {
         _state.value = AcquireState.Idle
     }
 
-    private fun isCurrentSearch(target: AcquireTarget): Boolean {
+    private fun isCurrentSearch(target: AcquireTarget, generation: Long): Boolean {
+        if (generation != searchGeneration) return false
         val current = _state.value
         return current is AcquireState.Searching && current.target == target
     }
@@ -159,14 +164,25 @@ object AcquisitionManager {
         setPreferredFormat(context, format)
         val job = AcquisitionJob(target = target, candidate = candidate, format = format)
         cancelRequested = false
-        _state.value = AcquireState.Acquiring(job, 0f, AcquisitionPhase.Downloading, "Preparing yt-dlp…")
+        _state.value = AcquireState.Acquiring(
+            job,
+            0f,
+            AcquisitionPhase.Downloading,
+            AcquireStateHelper.STATUS_PREPARING
+        )
         AcquisitionService.start(context.applicationContext, job)
     }
 
     fun cancelAcquire(context: Context) {
         if (_state.value !is AcquireState.Acquiring) return
-        cancelRequested = true
+        requestCancel()
         AcquisitionService.cancel(context.applicationContext)
+    }
+
+    /** Marks the running job as user-cancelled and kills the yt-dlp process. */
+    internal fun requestCancel() {
+        cancelRequested = true
+        killRunningProcess()
     }
 
     internal fun isCancelRequested(): Boolean = cancelRequested
@@ -176,37 +192,51 @@ object AcquisitionManager {
         return current is AcquireState.Acquiring && current.job == job
     }
 
+    /** True if a newer acquisition job is active, so late callbacks from an old job are ignored. */
+    private fun isStaleJob(job: AcquisitionJob): Boolean {
+        val current = _state.value
+        return current is AcquireState.Acquiring && current.job != job
+    }
+
     internal fun onProgress(job: AcquisitionJob, progress: Float, phase: AcquisitionPhase, line: String) {
         val current = _state.value as? AcquireState.Acquiring ?: return
         if (current.job != job) return
+        val clamped = progress.coerceIn(0f, 1f)
+        val status = line.trim().ifBlank { current.statusLine }
+        if (current.progress == clamped && current.phase == phase && current.statusLine == status) return
         _state.value = current.copy(
-            progress = progress.coerceIn(0f, 1f),
+            progress = clamped,
             phase = phase,
-            statusLine = line
+            statusLine = status
         )
     }
 
     internal fun onImported(job: AcquisitionJob, outcome: LibraryImporter.ImportOutcome.Imported) {
+        if (isStaleJob(job)) return
         _state.value = AcquireState.Imported(
             job = job,
             songId = outcome.songId,
             displayTitle = outcome.displayTitle,
             tagsApplied = outcome.tagsApplied,
-            note = outcome.note
+            note = outcome.note,
+            savedTo = outcome.savedTo
         )
         runCatching { onLibraryChanged?.invoke() }
             .onFailure { Log.w(TAG, "library refresh callback failed", it) }
     }
 
     internal fun onDuplicate(job: AcquisitionJob, existingSongId: Long) {
+        if (isStaleJob(job)) return
         _state.value = AcquireState.AlreadyInLibrary(job.target, existingSongId)
     }
 
     internal fun onFailed(job: AcquisitionJob, message: String) {
+        if (isStaleJob(job)) return
         _state.value = AcquireState.Failed(job, message)
     }
 
     internal fun onCancelled(job: AcquisitionJob) {
+        if (isStaleJob(job)) return
         cancelRequested = false
         _state.value = AcquireState.Cancelled(job)
     }

@@ -43,6 +43,11 @@ android {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+    // youtubedl-android opens libpython.zip.so / libffmpeg.so as files under nativeLibraryDir,
+    // so the native libs must be extracted from the APK on install (extractNativeLibs=true).
+    jniLibs {
+      useLegacyPackaging = true
+    }
   }
 }
 

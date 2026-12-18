@@ -1,5 +1,6 @@
 package com.example.noma.ui.acquire
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.noma.data.acquire.AcquireState
+import com.example.noma.data.acquire.AcquireStateHelper
 import com.example.noma.data.acquire.AcquireTarget
 import com.example.noma.data.acquire.AcquisitionJob
 import com.example.noma.data.acquire.AcquisitionManager
@@ -60,9 +62,11 @@ import com.example.noma.data.acquire.AcquisitionPhase
 import com.example.noma.data.acquire.AudioCandidate
 import com.example.noma.data.acquire.AudioFormatPreference
 import com.example.noma.data.acquire.CandidateMatch
+import com.example.noma.data.acquire.DownloadDirectory
 import com.example.noma.data.acquire.MatchConfidence
 import com.example.noma.data.acquire.ScoredCandidate
 import com.example.noma.data.acquire.TrackMatcher
+import kotlinx.coroutines.delay
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
@@ -94,20 +98,31 @@ fun AcquireScreen(
     val cardStyle = rememberHomeCardStyle()
     val state by AcquisitionManager.state.collectAsStateWithLifecycle()
     val songs by playerViewModel?.songs?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
+    val downloadDirectory = remember {
+        DownloadDirectory.displayPath(DownloadDirectory.currentRelativePath(context))
+    }
 
     var selectedVideoId by remember(target) { mutableStateOf<String?>(null) }
     var format by remember { mutableStateOf(AcquisitionManager.preferredFormat(context)) }
 
-    LaunchedEffect(target) {
+    BackHandler(enabled = true, onBack = onBack)
+
+    val isAcquiring = state is AcquireState.Acquiring
+    LaunchedEffect(target, isAcquiring) {
         val current = AcquisitionManager.state.value
-        val alreadyForTarget = when (current) {
+        if (current is AcquireState.Acquiring) return@LaunchedEffect
+        val matchesTarget = when (current) {
             is AcquireState.Searching -> current.target == target
             is AcquireState.Candidates -> current.target == target
             is AcquireState.NoCandidates -> current.target == target
             is AcquireState.SearchFailed -> current.target == target
-            else -> false
+            is AcquireState.Imported -> current.job.target == target
+            is AcquireState.Failed -> current.job.target == target
+            is AcquireState.Cancelled -> current.job.target == target
+            is AcquireState.AlreadyInLibrary -> current.target == target
+            is AcquireState.Idle, is AcquireState.Acquiring -> false
         }
-        if (!alreadyForTarget) {
+        if (!matchesTarget) {
             selectedVideoId = null
             AcquisitionManager.search(context, target)
         }
@@ -275,7 +290,7 @@ fun AcquireScreen(
                         }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Only save audio you have the right to download. Imported files go to Music/Noma and are tagged with the Deezer metadata shown above.",
+                            text = "Only save audio you have the right to download. Imported files go to $downloadDirectory and are tagged with the Deezer metadata shown above.",
                             fontFamily = PlusJakartaSansFamily,
                             fontSize = 11.sp,
                             color = NomaOnSurfaceVariant.copy(alpha = 0.85f),
@@ -765,7 +780,7 @@ private fun ProgressCard(state: AcquireState.Acquiring, onCancel: () -> Unit) {
             }
             Text(
                 text = when (state.phase) {
-                    AcquisitionPhase.Downloading -> if (state.progress > 0f) "${pct(state.progress)}%" else "Starting"
+                    AcquisitionPhase.Downloading -> if (state.progress > 0f) "${pct(state.progress)}%" else "Fetching"
                     AcquisitionPhase.Importing -> "Importing"
                 },
                 fontFamily = PlusJakartaSansFamily,
@@ -798,7 +813,8 @@ private fun ProgressCard(state: AcquireState.Acquiring, onCancel: () -> Unit) {
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = state.statusLine.ifBlank {
-                if (state.phase == AcquisitionPhase.Importing) "Adding to your library…" else "Preparing yt-dlp…"
+                if (state.phase == AcquisitionPhase.Importing) AcquireStateHelper.STATUS_IMPORTING
+                else AcquireStateHelper.STATUS_PREPARING
             },
             fontFamily = PlusJakartaSansFamily,
             fontSize = 11.5.sp,
@@ -827,6 +843,13 @@ private fun ImportedCard(
     onPlay: () -> Unit,
     onBack: () -> Unit
 ) {
+    var librarySettled by remember(state.songId) { mutableStateOf(false) }
+    LaunchedEffect(state.songId) {
+        if (!songAvailable) {
+            delay(2000L)
+            librarySettled = true
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -861,8 +884,11 @@ private fun ImportedCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Saved to Music/Noma and tagged with the selected Deezer metadata" +
-                if (state.tagsApplied) "." else ".",
+            text = if (state.tagsApplied) {
+                "Saved to ${state.savedTo} and tagged with the selected Deezer metadata."
+            } else {
+                "Saved to ${state.savedTo}."
+            },
             fontFamily = PlusJakartaSansFamily,
             fontSize = 12.sp,
             color = NomaOnSurfaceVariant
@@ -879,7 +905,11 @@ private fun ImportedCard(
         if (!songAvailable) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Refreshing library…",
+                text = if (librarySettled) {
+                    "This folder is outside your Music Directory filter. Add ${state.savedTo} in Profile → Music Directory to see it in your library."
+                } else {
+                    "Refreshing library…"
+                },
                 fontFamily = PlusJakartaSansFamily,
                 fontSize = 11.5.sp,
                 color = NomaOnSurfaceVariant

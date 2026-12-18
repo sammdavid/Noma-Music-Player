@@ -99,16 +99,38 @@ data class AcquisitionJob(
 
 /** Pure helpers shared between the service and the UI. */
 object AcquireStateHelper {
+    const val STATUS_PREPARING = "Preparing download"
+    const val STATUS_FETCHING = "Fetching song"
+    const val STATUS_DOWNLOADING = "Downloading song"
+    const val STATUS_PROCESSING = "Preparing audio"
+    const val STATUS_IMPORTING = "Adding to library"
+
     private val ANSI = Regex("\\u001B\\[[;\\d]*m")
     private val DOWNLOAD_PERCENT = Regex("\\[download]\\s+(\\d+(?:\\.\\d+)?)%")
-    private val DESTINATION_LINE = Regex("\\[(ExtractAudio|Merger|VideoConvertor|Fixup[A-Za-z]*)]|Destination:")
+    private val DOWNLOAD_PREFIX = Regex("^\\[download]", RegexOption.IGNORE_CASE)
+    private val PROCESS_LINE = Regex(
+        "^\\[(ExtractAudio|Merger|VideoConvertor|Fixup[A-Za-z]*|PostProcessor|ffmpeg|EmbedThumbnail|Metadata|SplitChapters|ModifyChapters|MoveFiles|Exec)]|^Destination:|Merging formats|Extracting audio|Converting|Adding metadata|Embedding thumbnail",
+        RegexOption.IGNORE_CASE
+    )
+    private val FETCH_LINE = Regex(
+        "^\\[(youtube|youtube:tab|generic|info|vimeo|soundcloud|bandcamp|twitch|tiktok|instagram)]|^Extracting URL|Downloading webpage|Downloading API JSON|Downloading player|Downloading JS|Fetching",
+        RegexOption.IGNORE_CASE
+    )
 
-    /** Turns a noisy yt-dlp stdout line into a short, user-readable status. */
-    fun cleanStatusLine(raw: String): String {
+    /**
+     * Maps a yt-dlp output line to a short, user-facing status phrase.
+     * Returns null for noise (JSON, warnings, unrecognized process output) which should be hidden.
+     */
+    fun statusForLine(raw: String): String? {
         val line = ANSI.replace(raw, "").trim()
-        if (line.isEmpty()) return ""
-        DOWNLOAD_PERCENT.find(line)?.let { return "Downloading ${it.groupValues[1]}%" }
-        if (DESTINATION_LINE.containsMatchIn(line)) return "Processing audio…"
-        return line.take(120)
+        if (line.isEmpty()) return null
+        if (DOWNLOAD_PERCENT.containsMatchIn(line)) return STATUS_DOWNLOADING
+        if (PROCESS_LINE.containsMatchIn(line)) return STATUS_PROCESSING
+        if (DOWNLOAD_PREFIX.containsMatchIn(line)) return STATUS_DOWNLOADING
+        if (FETCH_LINE.containsMatchIn(line)) return STATUS_FETCHING
+        return null
     }
+
+    /** Turns noisy yt-dlp output into a short status; raw logs/JSON are never exposed to the UI. */
+    fun cleanStatusLine(raw: String): String = statusForLine(raw).orEmpty()
 }

@@ -147,4 +147,10 @@ class TrackMatcherTest {
     fun weightsSumToOne() {
         assertEquals(1f, TrackMatcher.WEIGHT_TITLE + TrackMatcher.WEIGHT_ARTIST + TrackMatcher.WEIGHT_DURATION + TrackMatcher.WEIGHT_ALBUM, 0.0001f)
     }
+
+    @Test
+    fun squareAndCurlyBracketsAreStripped() {
+        assertEquals("weeknd blinding lights", TrackMatcher.titleCore("The Weeknd - Blinding Lights [Official Video] {4K}").joinToString(" "))
+        assertEquals("hello world", TrackMatcher.titleCore("Hello (Live) World [Remix]").joinToString(" "))
+    }
 }
