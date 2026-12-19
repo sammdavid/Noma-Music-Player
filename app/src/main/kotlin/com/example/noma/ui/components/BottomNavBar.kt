@@ -217,7 +217,7 @@ fun NomaBottomBar(
             selected = if (showLibraryOnRight) {
                 currentScreen is NomaScreen.Library
             } else {
-                currentScreen is NomaScreen.Profile || currentScreen is NomaScreen.Settings
+                currentScreen is NomaScreen.Settings
             },
             mergeProgress = t,
             unifiedTabWidth = unifiedTabWidth,

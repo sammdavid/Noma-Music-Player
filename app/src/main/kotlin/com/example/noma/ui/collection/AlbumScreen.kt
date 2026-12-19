@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,15 +72,19 @@ import com.example.noma.data.MediaSource
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
+import com.example.noma.data.extractReleaseYear
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.resolveAlbumArtistName
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.CollectionMiniPlayer
+import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.TrackOptionsBottomSheet
+import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -160,12 +165,7 @@ fun AlbumScreen(
         if (isOnline) {
             deezerAlbum?.artistName ?: ""
         } else {
-            val artists = albumSongs.map { it.artist }.distinct()
-            when {
-                artists.isEmpty() -> "Unknown Artist"
-                artists.size == 1 -> artists.first()
-                else -> "Various Artists"
-            }
+            resolveAlbumArtistName(albumSongs)
         }
     }
     val totalMinutes = remember(albumSongs, deezerAlbum, isOnline) {
@@ -190,6 +190,8 @@ fun AlbumScreen(
     val isAlbumPlaying = isAlbumActive && isPlaying
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val topBarCollapse by rememberCollectionCollapseFraction(listState)
 
     Box(
         modifier = Modifier
@@ -197,6 +199,7 @@ fun AlbumScreen(
             .background(NomaBackground)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = navBarBottom + if (currentSong != null) 88.dp else 32.dp)
         ) {
@@ -286,7 +289,7 @@ fun AlbumScreen(
                             add(durationLabel)
                         }
                         if (isOnline && !deezerAlbum?.releaseDate.isNullOrBlank()) {
-                            add(deezerAlbum!!.releaseDate!!.take(4))
+                            extractReleaseYear(deezerAlbum?.releaseDate)?.let { add(it) }
                         }
                     }.joinToString("  ·  ")
                     if (metaSummary.isNotBlank()) {
@@ -452,25 +455,13 @@ fun AlbumScreen(
             }
         }
 
-        // Floating back button
-        Box(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 8.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(NomaBackground.copy(alpha = 0.80f))
-                .border(1.dp, SecondaryPillBorder, CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = NomaOnSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        // Collapsing top bar (floating over hero at top, opaque with title when scrolled)
+        CollectionTopBar(
+            title = displayTitle.ifBlank { "Unknown Album" },
+            collapseFraction = topBarCollapse,
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Bottom floating media player when a track is loaded/playing
         CollectionMiniPlayer(

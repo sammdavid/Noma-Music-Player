@@ -515,7 +515,7 @@ private fun queryOutputDevices(
                     val addr = companionState.serverUrl ?: "Port ${companionState.port}"
                     "Ready · $addr · PIN ${companionState.pairingPin}"
                 }
-                else -> "Enable in Profile → PC Connect"
+                else -> "Enable in Settings → PC Connect"
             }
         )
     )
