@@ -104,6 +104,7 @@ import com.example.noma.ui.theme.NomaSurfaceHigh
 import com.example.noma.ui.theme.NomaSurfaceHighest
 import com.example.noma.ui.theme.NomaSurfaceLow
 import com.example.noma.ui.theme.NomaOutlineVariant
+import com.example.noma.ui.theme.PlusJakartaSansFamily
 
 private val HorizontalMargin = 20.dp
 
@@ -740,7 +741,7 @@ private fun HeroTrackShowcaseCard(
                     )
             )
 
-            // Top-left live status label (plain, no heavy pill container)
+            // Top-left live status label (plain, always visible with settling visualizer bars)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -748,19 +749,11 @@ private fun HeroTrackShowcaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (isPlaying) {
-                    AnimatedEqualizerBars(isPlaying = true, color = Color.White)
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.85f))
-                    )
-                }
+                AnimatedEqualizerBars(isPlaying = isPlaying, color = Color.White)
                 Text(
-                    text = if (isPlaying) "Now playing" else "Up next",
+                    text = "Now playing",
                     style = TextStyle(
+                        fontFamily = PlusJakartaSansFamily,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White.copy(alpha = 0.94f),
@@ -774,6 +767,7 @@ private fun HeroTrackShowcaseCard(
                 Text(
                     text = codecLabel,
                     style = TextStyle(
+                        fontFamily = PlusJakartaSansFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.9.sp,
