@@ -83,7 +83,6 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
-import com.example.noma.data.resolveAlbumArtistName
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
@@ -108,17 +107,6 @@ import com.example.noma.ui.theme.PlusJakartaSansFamily
 
 private val HorizontalMargin = 20.dp
 
-private data class QuickResumeItem(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val artworkUri: Uri?,
-    val songs: List<Song>,
-    val playType: RecentlyPlayedType,
-    val collectionName: String?,
-    val targetScreen: NomaScreen
-)
-
 @Composable
 fun HomeScreen(
     onNavigate: (NomaScreen) -> Unit,
@@ -129,7 +117,6 @@ fun HomeScreen(
     val savedRecentlyPlayed by playerViewModel?.recentlyPlayed?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val jumpBackInAlbums by playerViewModel?.jumpBackInAlbums?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val userPlaylists by playerViewModel?.userPlaylists?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
-    val favoriteSongIds by playerViewModel?.favoriteSongIds?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlayingState by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val userName by playerViewModel?.userName?.collectAsStateWithLifecycle() ?: remember { mutableStateOf("") }
@@ -143,150 +130,6 @@ fun HomeScreen(
         }
     }
     val recentlyPlayed = remember(recentlyPlayedEntries) { recentlyPlayedEntries.map { it.song } }
-
-    // Curated 2x2 Quick Resume: Favorites + recent playlists & albums (up to 4 deduplicated square tiles)
-    val quickResumeItems = remember(songs, favoriteSongIds, userPlaylists, savedRecentlyPlayed, jumpBackInAlbums) {
-        val songMap = songs.associateBy { it.id }
-        val albumsMap = songs.filter { it.album.isNotBlank() }
-            .groupBy { it.album }
-            .mapValues { (_, list) -> list.sortedByAlbumTrackOrder() }
-        val result = mutableListOf<QuickResumeItem>()
-        val seenKeys = HashSet<String>()
-
-        // 1. Favorites (always slot #1 when non-empty)
-        val favSongs = favoriteSongIds.mapNotNull { songMap[it] }
-        if (favSongs.isNotEmpty()) {
-            seenKeys.add("playlist:smart_favorites")
-            result.add(
-                QuickResumeItem(
-                    id = "qr_favorites",
-                    title = "Favorites",
-                    subtitle = "${favSongs.size} ${if (favSongs.size == 1) "track" else "tracks"}",
-                    artworkUri = favSongs.firstNotNullOfOrNull { it.albumArtUri },
-                    songs = favSongs,
-                    playType = RecentlyPlayedType.PLAYLIST,
-                    collectionName = "Favorites",
-                    targetScreen = NomaScreen.Playlist("smart_favorites")
-                )
-            )
-        }
-
-        // 2. Recent playlists & albums from playback history
-        for (entry in savedRecentlyPlayed) {
-            if (result.size >= 4) break
-            val colName = entry.collectionName?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-            when (entry.type) {
-                RecentlyPlayedType.PLAYLIST -> {
-                    val userPl = userPlaylists.firstOrNull { it.name == colName }
-                    val plId = userPl?.id ?: when (colName) {
-                        "Favorites" -> "smart_favorites"
-                        "Recently Played" -> "smart_recent"
-                        "Lossless Hi-Fi" -> "smart_lossless"
-                        "All Tracks" -> "smart_all"
-                        "Evening Rotation" -> "smart_evening"
-                        else -> null
-                    } ?: continue
-                    if (!seenKeys.add("playlist:$plId")) continue
-                    val plSongs = when {
-                        userPl != null -> userPl.songIds.mapNotNull { songMap[it] }
-                        plId == "smart_favorites" -> favSongs
-                        plId == "smart_lossless" -> songs.filter { it.codec in setOf("FLAC", "WAV", "ALAC", "DSD") }
-                        plId == "smart_all" -> songs
-                        plId == "smart_evening" -> songs.take(12)
-                        else -> listOf(entry.song)
-                    }
-                    if (plSongs.isEmpty()) continue
-                    val cover = userPl?.coverUri?.let { Uri.parse(it) } ?: plSongs.firstNotNullOfOrNull { it.albumArtUri }
-                    result.add(
-                        QuickResumeItem(
-                            id = "qr_pl_$plId",
-                            title = colName,
-                            subtitle = "Playlist · ${plSongs.size} ${if (plSongs.size == 1) "track" else "tracks"}",
-                            artworkUri = cover,
-                            songs = plSongs,
-                            playType = RecentlyPlayedType.PLAYLIST,
-                            collectionName = colName,
-                            targetScreen = NomaScreen.Playlist(plId)
-                        )
-                    )
-                }
-                RecentlyPlayedType.ALBUM -> {
-                    if (!seenKeys.add("album:${colName.lowercase()}")) continue
-                    val albumSongs = albumsMap[colName].orEmpty()
-                    if (albumSongs.isEmpty()) continue
-                    result.add(
-                        QuickResumeItem(
-                            id = "qr_alb_$colName",
-                            title = colName,
-                            subtitle = resolveAlbumArtistName(albumSongs),
-                            artworkUri = albumSongs.firstNotNullOfOrNull { it.albumArtUri },
-                            songs = albumSongs,
-                            playType = RecentlyPlayedType.ALBUM,
-                            collectionName = colName,
-                            targetScreen = NomaScreen.Album(colName)
-                        )
-                    )
-                }
-                RecentlyPlayedType.TRACK -> Unit
-            }
-        }
-
-        // 3. Remaining user playlists
-        for (pl in userPlaylists) {
-            if (result.size >= 4) break
-            if (!seenKeys.add("playlist:${pl.id}")) continue
-            val plSongs = pl.songIds.mapNotNull { songMap[it] }
-            if (plSongs.isEmpty()) continue
-            val cover = pl.coverUri?.let { Uri.parse(it) } ?: plSongs.firstNotNullOfOrNull { it.albumArtUri }
-            result.add(
-                QuickResumeItem(
-                    id = "qr_pl_${pl.id}",
-                    title = pl.name,
-                    subtitle = "Playlist · ${plSongs.size} ${if (plSongs.size == 1) "track" else "tracks"}",
-                    artworkUri = cover,
-                    songs = plSongs,
-                    playType = RecentlyPlayedType.PLAYLIST,
-                    collectionName = pl.name,
-                    targetScreen = NomaScreen.Playlist(pl.id)
-                )
-            )
-        }
-
-        // 4. Fallback albums from recent tracks / Jump Back In / library
-        val recentTrackAlbums = savedRecentlyPlayed.mapNotNull { it.song.album.takeIf { a -> a.isNotBlank() } }
-        val candidateAlbums = (recentTrackAlbums + jumpBackInAlbums.map { it.name } + albumsMap.keys).distinct()
-        for (albName in candidateAlbums) {
-            if (result.size >= 4) break
-            if (!seenKeys.add("album:${albName.lowercase()}")) continue
-            val albumSongs = albumsMap[albName].orEmpty()
-            if (albumSongs.isEmpty()) continue
-            result.add(
-                QuickResumeItem(
-                    id = "qr_alb_$albName",
-                    title = albName,
-                    subtitle = resolveAlbumArtistName(albumSongs),
-                    artworkUri = albumSongs.firstNotNullOfOrNull { it.albumArtUri },
-                    songs = albumSongs,
-                    playType = RecentlyPlayedType.ALBUM,
-                    collectionName = albName,
-                    targetScreen = NomaScreen.Album(albName)
-                )
-            )
-        }
-
-        result.toList()
-    }
-
-    val quickResumeAlbumNames = remember(quickResumeItems) {
-        quickResumeItems
-            .filter { it.playType == RecentlyPlayedType.ALBUM }
-            .mapNotNull { it.collectionName?.lowercase() }
-            .toSet()
-    }
-    val carouselJumpBackIn = remember(jumpBackInAlbums, quickResumeAlbumNames) {
-        val deduped = jumpBackInAlbums.filter { it.name.lowercase() !in quickResumeAlbumNames }
-        if (deduped.size >= 2) deduped else jumpBackInAlbums
-    }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val homeCardStyle = rememberHomeCardStyle()
@@ -372,114 +215,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // ── Section 3: Quick Resume (2x2 Large Square Tiles) ─────────────
-            if (quickResumeItems.isNotEmpty()) {
-                item(key = "quick_resume_card") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HorizontalMargin)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(homeCardStyle.fillBrush)
-                            .border(1.dp, homeCardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(16.dp)
-                    ) {
-                        SectionHeader(title = "Quick Resume")
-                        Spacer(modifier = Modifier.height(14.dp))
-                        val rows = quickResumeItems.chunked(2)
-                        rows.forEachIndexed { rowIdx, rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                rowItems.forEach { item ->
-                                    val isItemActive = currentSong != null && when (item.playType) {
-                                        RecentlyPlayedType.ALBUM -> currentSong?.album == item.collectionName
-                                        else -> item.songs.any { it.id == currentSong?.id }
-                                    }
-                                    val isItemPlaying = isItemActive && isPlayingState
-                                    HomeSquareCollectionTile(
-                                        title = item.title,
-                                        subtitle = item.subtitle,
-                                        artworkUri = item.artworkUri,
-                                        isPlayingThis = isItemPlaying,
-                                        onPlayPauseClick = {
-                                            if (isItemActive) {
-                                                playerViewModel?.togglePlayPause()
-                                            } else if (item.songs.isNotEmpty()) {
-                                                playerViewModel?.playQueue(
-                                                    item.songs,
-                                                    0,
-                                                    item.playType,
-                                                    item.collectionName
-                                                )
-                                            }
-                                        },
-                                        onClick = { onNavigate(item.targetScreen) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (rowItems.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                            if (rowIdx < rows.lastIndex) {
-                                Spacer(modifier = Modifier.height(14.dp))
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            }
-
-            // ── Section 4: Jump Back In (Edge-to-Edge Horizontal Album Carousel) ──
-            if (carouselJumpBackIn.isNotEmpty()) {
-                item(key = "jump_back_in_carousel") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SectionHeader(
-                            title = "Jump Back In",
-                            action = "View All",
-                            onActionClick = { onNavigate(NomaScreen.Library) },
-                            modifier = Modifier.padding(horizontal = HorizontalMargin)
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = HorizontalMargin),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = carouselJumpBackIn,
-                                key = { "jbi_${it.name}" }
-                            ) { album ->
-                                val isAlbumPlaying = isPlayingState && currentSong?.album == album.name
-                                HomeSquareCollectionTile(
-                                    title = album.name,
-                                    subtitle = album.artist,
-                                    artworkUri = album.artworkUri,
-                                    isPlayingThis = isAlbumPlaying,
-                                    onPlayPauseClick = {
-                                        if (currentSong?.album == album.name) {
-                                            playerViewModel?.togglePlayPause()
-                                        } else {
-                                            playerViewModel?.playQueue(
-                                                album.songs,
-                                                0,
-                                                RecentlyPlayedType.ALBUM,
-                                                album.name
-                                            )
-                                        }
-                                    },
-                                    onClick = { onNavigate(NomaScreen.Album(album.name)) },
-                                    modifier = Modifier.width(148.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            }
-
-            // ── Section 5: Recently Played (Signature Vertical Timeline Card) ───
+            // ── Section 3: Recently Played (Signature Vertical Timeline Card) ───
             if (recentlyPlayed.isNotEmpty()) {
                 item(key = "recently_played_card") {
                     Column(
@@ -605,6 +341,61 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+
+            // ── Section 4: Jump Back In (Horizontal Album Carousel Card) ───────
+            if (jumpBackInAlbums.isNotEmpty()) {
+                item(key = "jump_back_in_carousel") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HorizontalMargin)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(homeCardStyle.fillBrush)
+                            .border(1.dp, homeCardStyle.borderBrush, RoundedCornerShape(16.dp))
+                            .padding(vertical = 16.dp)
+                    ) {
+                        SectionHeader(
+                            title = "Jump Back In",
+                            action = "View All",
+                            onActionClick = { onNavigate(NomaScreen.Library) },
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = jumpBackInAlbums,
+                                key = { "jbi_${it.name}" }
+                            ) { album ->
+                                val isAlbumPlaying = isPlayingState && currentSong?.album == album.name
+                                HomeSquareCollectionTile(
+                                    title = album.name,
+                                    subtitle = album.artist,
+                                    artworkUri = album.artworkUri,
+                                    isPlayingThis = isAlbumPlaying,
+                                    onPlayPauseClick = {
+                                        if (currentSong?.album == album.name) {
+                                            playerViewModel?.togglePlayPause()
+                                        } else {
+                                            playerViewModel?.playQueue(
+                                                album.songs,
+                                                0,
+                                                RecentlyPlayedType.ALBUM,
+                                                album.name
+                                            )
+                                        }
+                                    },
+                                    onClick = { onNavigate(NomaScreen.Album(album.name)) },
+                                    modifier = Modifier.width(142.dp)
+                                )
                             }
                         }
                     }

@@ -25,6 +25,7 @@ import com.example.noma.data.UpdateCheckResult
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AppUpdateDialog
 import com.example.noma.ui.theme.NomaTheme
+import com.example.noma.ui.theme.ThemeTransitionHost
 
 class MainActivity : ComponentActivity() {
 
@@ -66,27 +67,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            NomaTheme(themeMode = themeMode) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    MainNavigation(playerViewModel = playerViewModel)
+            ThemeTransitionHost(
+                currentThemeMode = themeMode,
+                onApplyThemeMode = { playerViewModel.setThemeMode(it) }
+            ) {
+                NomaTheme(themeMode = themeMode) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        MainNavigation(playerViewModel = playerViewModel)
 
-                    availableUpdate?.let { update ->
-                        AppUpdateDialog(
-                            currentVersion = update.currentVersion,
-                            release = update.release,
-                            onDownload = {
-                                AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
-                                availableUpdate = null
-                            },
-                            onSkipVersion = {
-                                AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
-                                availableUpdate = null
-                            },
-                            onDismiss = { availableUpdate = null }
-                        )
+                        availableUpdate?.let { update ->
+                            AppUpdateDialog(
+                                currentVersion = update.currentVersion,
+                                release = update.release,
+                                onDownload = {
+                                    AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
+                                    availableUpdate = null
+                                },
+                                onSkipVersion = {
+                                    AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
+                                    availableUpdate = null
+                                },
+                                onDismiss = { availableUpdate = null }
+                            )
+                        }
                     }
                 }
             }

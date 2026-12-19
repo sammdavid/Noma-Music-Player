@@ -83,6 +83,7 @@ import com.example.noma.data.acquire.DownloadDirectory
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.service.CompanionServerService
 import com.example.noma.ui.components.AppUpdateDialog
+import com.example.noma.ui.theme.LocalThemeSwitcher
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaOnSurface
@@ -226,9 +227,16 @@ fun SettingsScreen(
                 color = NomaOnSurface
             )
             Spacer(modifier = Modifier.height(12.dp))
+            val themeSwitcher = LocalThemeSwitcher.current
             ThemeSwatchSelector(
                 selectedMode = themeMode,
-                onSelect = { playerViewModel?.setThemeMode(it) }
+                onSelect = { mode ->
+                    if (themeSwitcher != null) {
+                        themeSwitcher(mode)
+                    } else {
+                        playerViewModel?.setThemeMode(mode)
+                    }
+                }
             )
 
             SettingsHairlineDivider()
