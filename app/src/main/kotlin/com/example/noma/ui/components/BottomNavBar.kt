@@ -3,6 +3,7 @@ package com.example.noma.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -74,6 +75,7 @@ fun NomaBottomBar(
     onNavigate: (NomaScreen) -> Unit,
     modifier: Modifier = Modifier,
     isSplitMode: Boolean = false,
+    showMiniPlayer: Boolean = true,
     activeSong: Song? = null,
     isPlaying: Boolean = false,
     audioOutput: String = "Phone Speaker",
@@ -93,7 +95,13 @@ fun NomaBottomBar(
 
     // 0f = normal stacked state (Media Player above full-width Navbar)
     // 1f = scrolled-down merged state (Media Player glides down into middle of split Navbar)
-    val shouldMerge = isSplitMode && activeSong != null
+    val miniPlayerVisible = showMiniPlayer && activeSong != null
+    val miniAlpha by animateFloatAsState(
+        targetValue = if (miniPlayerVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "MiniPlayerVisibility"
+    )
+    val shouldMerge = isSplitMode && miniPlayerVisible
     val t by animateFloatAsState(
         targetValue = if (shouldMerge) 1f else 0f,
         animationSpec = spring(
@@ -103,7 +111,7 @@ fun NomaBottomBar(
         label = "DockMergeMorph"
     )
 
-    val containerHeight = if (activeSong != null) {
+    val containerHeight = if (miniAlpha > 0.02f) {
         StackedPlayerHeight + StackGap + DockHeight
     } else {
         DockHeight
@@ -234,21 +242,23 @@ fun NomaBottomBar(
         // 5. Morphing Media Player:
         //    t = 0f -> full-width media player floating 8dp above the navbar (with output + play + next)
         //    t = 1f -> glides smoothly down into the exact middle slot between Home & Library
-        if (activeSong != null) {
+        if (activeSong != null && miniAlpha > 0.02f) {
             val currentPlayerWidth = fullWidth + (mergedPlayerWidth - fullWidth) * t
             val currentPlayerHeight = StackedPlayerHeight + (DockHeight - StackedPlayerHeight) * t
             val extrasProgress = (1f - t * 2.1f).coerceIn(0f, 1f)
             val artworkSize = 44.dp - 2.dp * t
+            val hideSlidePx = with(density) { 16.dp.toPx() } * (1f - miniAlpha)
 
             Row(
                 modifier = Modifier
                     .width(currentPlayerWidth)
                     .height(currentPlayerHeight)
                     .graphicsLayer {
-                        translationY = stackedOffsetY * (1f - t)
+                        translationY = stackedOffsetY * (1f - t) + hideSlidePx
+                        alpha = miniAlpha
                     }
                     .dockSurface(glassStyle, DockCornerShape)
-                    .clickable(onClick = onExpandPlayer)
+                    .clickable(enabled = miniPlayerVisible, onClick = onExpandPlayer)
                     .padding(start = 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
