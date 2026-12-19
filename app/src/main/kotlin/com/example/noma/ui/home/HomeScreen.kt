@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,10 +62,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,22 +80,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.noma.NomaScreen
-import com.example.noma.data.CachedEmbeddedMetadata
-import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
+import com.example.noma.data.resolveAlbumArtistName
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.WaveformScrubber
 import com.example.noma.ui.components.rememberHomeCardStyle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.util.Calendar
-import java.util.Locale
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -101,6 +107,17 @@ import com.example.noma.ui.theme.NomaOutlineVariant
 
 private val HorizontalMargin = 20.dp
 
+private data class QuickResumeItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val artworkUri: Uri?,
+    val songs: List<Song>,
+    val playType: RecentlyPlayedType,
+    val collectionName: String?,
+    val targetScreen: NomaScreen
+)
+
 @Composable
 fun HomeScreen(
     onNavigate: (NomaScreen) -> Unit,
@@ -111,9 +128,9 @@ fun HomeScreen(
     val savedRecentlyPlayed by playerViewModel?.recentlyPlayed?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val jumpBackInAlbums by playerViewModel?.jumpBackInAlbums?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val userPlaylists by playerViewModel?.userPlaylists?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
+    val favoriteSongIds by playerViewModel?.favoriteSongIds?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlayingState by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
-    val profileImageUri by playerViewModel?.profileImageUri?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val userName by playerViewModel?.userName?.collectAsStateWithLifecycle() ?: remember { mutableStateOf("") }
 
     val activeSong = currentSong ?: savedRecentlyPlayed.firstOrNull()?.song ?: songs.firstOrNull()
@@ -125,6 +142,150 @@ fun HomeScreen(
         }
     }
     val recentlyPlayed = remember(recentlyPlayedEntries) { recentlyPlayedEntries.map { it.song } }
+
+    // Curated 2x2 Quick Resume: Favorites + recent playlists & albums (up to 4 deduplicated square tiles)
+    val quickResumeItems = remember(songs, favoriteSongIds, userPlaylists, savedRecentlyPlayed, jumpBackInAlbums) {
+        val songMap = songs.associateBy { it.id }
+        val albumsMap = songs.filter { it.album.isNotBlank() }
+            .groupBy { it.album }
+            .mapValues { (_, list) -> list.sortedByAlbumTrackOrder() }
+        val result = mutableListOf<QuickResumeItem>()
+        val seenKeys = HashSet<String>()
+
+        // 1. Favorites (always slot #1 when non-empty)
+        val favSongs = favoriteSongIds.mapNotNull { songMap[it] }
+        if (favSongs.isNotEmpty()) {
+            seenKeys.add("playlist:smart_favorites")
+            result.add(
+                QuickResumeItem(
+                    id = "qr_favorites",
+                    title = "Favorites",
+                    subtitle = "${favSongs.size} ${if (favSongs.size == 1) "track" else "tracks"}",
+                    artworkUri = favSongs.firstNotNullOfOrNull { it.albumArtUri },
+                    songs = favSongs,
+                    playType = RecentlyPlayedType.PLAYLIST,
+                    collectionName = "Favorites",
+                    targetScreen = NomaScreen.Playlist("smart_favorites")
+                )
+            )
+        }
+
+        // 2. Recent playlists & albums from playback history
+        for (entry in savedRecentlyPlayed) {
+            if (result.size >= 4) break
+            val colName = entry.collectionName?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            when (entry.type) {
+                RecentlyPlayedType.PLAYLIST -> {
+                    val userPl = userPlaylists.firstOrNull { it.name == colName }
+                    val plId = userPl?.id ?: when (colName) {
+                        "Favorites" -> "smart_favorites"
+                        "Recently Played" -> "smart_recent"
+                        "Lossless Hi-Fi" -> "smart_lossless"
+                        "All Tracks" -> "smart_all"
+                        "Evening Rotation" -> "smart_evening"
+                        else -> null
+                    } ?: continue
+                    if (!seenKeys.add("playlist:$plId")) continue
+                    val plSongs = when {
+                        userPl != null -> userPl.songIds.mapNotNull { songMap[it] }
+                        plId == "smart_favorites" -> favSongs
+                        plId == "smart_lossless" -> songs.filter { it.codec in setOf("FLAC", "WAV", "ALAC", "DSD") }
+                        plId == "smart_all" -> songs
+                        plId == "smart_evening" -> songs.take(12)
+                        else -> listOf(entry.song)
+                    }
+                    if (plSongs.isEmpty()) continue
+                    val cover = userPl?.coverUri?.let { Uri.parse(it) } ?: plSongs.firstNotNullOfOrNull { it.albumArtUri }
+                    result.add(
+                        QuickResumeItem(
+                            id = "qr_pl_$plId",
+                            title = colName,
+                            subtitle = "Playlist · ${plSongs.size} ${if (plSongs.size == 1) "track" else "tracks"}",
+                            artworkUri = cover,
+                            songs = plSongs,
+                            playType = RecentlyPlayedType.PLAYLIST,
+                            collectionName = colName,
+                            targetScreen = NomaScreen.Playlist(plId)
+                        )
+                    )
+                }
+                RecentlyPlayedType.ALBUM -> {
+                    if (!seenKeys.add("album:${colName.lowercase()}")) continue
+                    val albumSongs = albumsMap[colName].orEmpty()
+                    if (albumSongs.isEmpty()) continue
+                    result.add(
+                        QuickResumeItem(
+                            id = "qr_alb_$colName",
+                            title = colName,
+                            subtitle = resolveAlbumArtistName(albumSongs),
+                            artworkUri = albumSongs.firstNotNullOfOrNull { it.albumArtUri },
+                            songs = albumSongs,
+                            playType = RecentlyPlayedType.ALBUM,
+                            collectionName = colName,
+                            targetScreen = NomaScreen.Album(colName)
+                        )
+                    )
+                }
+                RecentlyPlayedType.TRACK -> Unit
+            }
+        }
+
+        // 3. Remaining user playlists
+        for (pl in userPlaylists) {
+            if (result.size >= 4) break
+            if (!seenKeys.add("playlist:${pl.id}")) continue
+            val plSongs = pl.songIds.mapNotNull { songMap[it] }
+            if (plSongs.isEmpty()) continue
+            val cover = pl.coverUri?.let { Uri.parse(it) } ?: plSongs.firstNotNullOfOrNull { it.albumArtUri }
+            result.add(
+                QuickResumeItem(
+                    id = "qr_pl_${pl.id}",
+                    title = pl.name,
+                    subtitle = "Playlist · ${plSongs.size} ${if (plSongs.size == 1) "track" else "tracks"}",
+                    artworkUri = cover,
+                    songs = plSongs,
+                    playType = RecentlyPlayedType.PLAYLIST,
+                    collectionName = pl.name,
+                    targetScreen = NomaScreen.Playlist(pl.id)
+                )
+            )
+        }
+
+        // 4. Fallback albums from recent tracks / Jump Back In / library
+        val recentTrackAlbums = savedRecentlyPlayed.mapNotNull { it.song.album.takeIf { a -> a.isNotBlank() } }
+        val candidateAlbums = (recentTrackAlbums + jumpBackInAlbums.map { it.name } + albumsMap.keys).distinct()
+        for (albName in candidateAlbums) {
+            if (result.size >= 4) break
+            if (!seenKeys.add("album:${albName.lowercase()}")) continue
+            val albumSongs = albumsMap[albName].orEmpty()
+            if (albumSongs.isEmpty()) continue
+            result.add(
+                QuickResumeItem(
+                    id = "qr_alb_$albName",
+                    title = albName,
+                    subtitle = resolveAlbumArtistName(albumSongs),
+                    artworkUri = albumSongs.firstNotNullOfOrNull { it.albumArtUri },
+                    songs = albumSongs,
+                    playType = RecentlyPlayedType.ALBUM,
+                    collectionName = albName,
+                    targetScreen = NomaScreen.Album(albName)
+                )
+            )
+        }
+
+        result.toList()
+    }
+
+    val quickResumeAlbumNames = remember(quickResumeItems) {
+        quickResumeItems
+            .filter { it.playType == RecentlyPlayedType.ALBUM }
+            .mapNotNull { it.collectionName?.lowercase() }
+            .toSet()
+    }
+    val carouselJumpBackIn = remember(jumpBackInAlbums, quickResumeAlbumNames) {
+        val deduped = jumpBackInAlbums.filter { it.name.lowercase() !in quickResumeAlbumNames }
+        if (deduped.size >= 2) deduped else jumpBackInAlbums
+    }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val homeCardStyle = rememberHomeCardStyle()
@@ -174,38 +335,150 @@ fun HomeScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = statusBarTop + 62.dp,
-                bottom = 156.dp
+                top = statusBarTop + 56.dp,
+                bottom = 148.dp
             )
         ) {
 
-            // ── Section 1: Personal Greeting Row (Profile Avatar + Live Time/Day Greeting) ──
+            // ── Section 1: Compact Personal Greeting (Avatar lives in NomaTopHeader on Home) ──
             item(key = "home_greeting") {
-                Spacer(modifier = Modifier.height(6.dp))
-                HomeGreetingRow(
-                    profileImageUri = profileImageUri,
+                Spacer(modifier = Modifier.height(2.dp))
+                HomeGreetingTitle(
                     userName = userName,
-                    onProfileClick = { onNavigate(NomaScreen.Profile) },
                     modifier = Modifier.padding(horizontal = HorizontalMargin)
                 )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // ── Section 2: Currently Playing Track Showcase Card ─────────────
+            // ── Section 2: Variant A1 Full-Bleed Artwork Deck Card ───────────
             item(key = "hero_showcase") {
                 HeroTrackShowcaseCard(
                     activeSong = activeSong,
                     allSongs = songs,
                     isPlaying = isPlayingState,
                     playerViewModel = playerViewModel,
+                    onTogglePlayPause = {
+                        if (currentSong != null) {
+                            playerViewModel?.togglePlayPause()
+                        } else if (activeSong != null) {
+                            playerViewModel?.play(activeSong)
+                        }
+                    },
                     onOpenNowPlaying = { onNavigate(NomaScreen.NowPlaying) },
                     onOpenAlbum = { albumName -> onNavigate(NomaScreen.Album(albumName)) },
                     modifier = Modifier.padding(horizontal = HorizontalMargin)
                 )
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // ── Section 3: Recently Played (Single Clipped Animated Card) ───
+            // ── Section 3: Quick Resume (2x2 Large Square Tiles) ─────────────
+            if (quickResumeItems.isNotEmpty()) {
+                item(key = "quick_resume_card") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HorizontalMargin)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(homeCardStyle.fillBrush)
+                            .border(1.dp, homeCardStyle.borderBrush, RoundedCornerShape(16.dp))
+                            .padding(16.dp)
+                    ) {
+                        SectionHeader(title = "Quick Resume")
+                        Spacer(modifier = Modifier.height(14.dp))
+                        val rows = quickResumeItems.chunked(2)
+                        rows.forEachIndexed { rowIdx, rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                rowItems.forEach { item ->
+                                    val isItemActive = currentSong != null && when (item.playType) {
+                                        RecentlyPlayedType.ALBUM -> currentSong?.album == item.collectionName
+                                        else -> item.songs.any { it.id == currentSong?.id }
+                                    }
+                                    val isItemPlaying = isItemActive && isPlayingState
+                                    HomeSquareCollectionTile(
+                                        title = item.title,
+                                        subtitle = item.subtitle,
+                                        artworkUri = item.artworkUri,
+                                        isPlayingThis = isItemPlaying,
+                                        onPlayPauseClick = {
+                                            if (isItemActive) {
+                                                playerViewModel?.togglePlayPause()
+                                            } else if (item.songs.isNotEmpty()) {
+                                                playerViewModel?.playQueue(
+                                                    item.songs,
+                                                    0,
+                                                    item.playType,
+                                                    item.collectionName
+                                                )
+                                            }
+                                        },
+                                        onClick = { onNavigate(item.targetScreen) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                            if (rowIdx < rows.lastIndex) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+
+            // ── Section 4: Jump Back In (Edge-to-Edge Horizontal Album Carousel) ──
+            if (carouselJumpBackIn.isNotEmpty()) {
+                item(key = "jump_back_in_carousel") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SectionHeader(
+                            title = "Jump Back In",
+                            action = "View All",
+                            onActionClick = { onNavigate(NomaScreen.Library) },
+                            modifier = Modifier.padding(horizontal = HorizontalMargin)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = HorizontalMargin),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = carouselJumpBackIn,
+                                key = { "jbi_${it.name}" }
+                            ) { album ->
+                                val isAlbumPlaying = isPlayingState && currentSong?.album == album.name
+                                HomeSquareCollectionTile(
+                                    title = album.name,
+                                    subtitle = album.artist,
+                                    artworkUri = album.artworkUri,
+                                    isPlayingThis = isAlbumPlaying,
+                                    onPlayPauseClick = {
+                                        if (currentSong?.album == album.name) {
+                                            playerViewModel?.togglePlayPause()
+                                        } else {
+                                            playerViewModel?.playQueue(
+                                                album.songs,
+                                                0,
+                                                RecentlyPlayedType.ALBUM,
+                                                album.name
+                                            )
+                                        }
+                                    },
+                                    onClick = { onNavigate(NomaScreen.Album(album.name)) },
+                                    modifier = Modifier.width(148.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+
+            // ── Section 5: Recently Played (Signature Vertical Timeline Card) ───
             if (recentlyPlayed.isNotEmpty()) {
                 item(key = "recently_played_card") {
                     Column(
@@ -238,8 +511,8 @@ fun HomeScreen(
                                     val entryKey = "${entry.type.name}_${entry.collectionName ?: entry.song.id}"
                                     key(entryKey) {
                                         val song = entry.song
-                                        val isAlbum = entry.type == com.example.noma.player.RecentlyPlayedType.ALBUM && !entry.collectionName.isNullOrBlank()
-                                        val isPlaylist = entry.type == com.example.noma.player.RecentlyPlayedType.PLAYLIST && !entry.collectionName.isNullOrBlank()
+                                        val isAlbum = entry.type == RecentlyPlayedType.ALBUM && !entry.collectionName.isNullOrBlank()
+                                        val isPlaylist = entry.type == RecentlyPlayedType.PLAYLIST && !entry.collectionName.isNullOrBlank()
                                         val isCurrent = if (isAlbum) {
                                             currentSong?.album == entry.collectionName
                                         } else {
@@ -268,7 +541,7 @@ fun HomeScreen(
                                                             playerViewModel?.playQueue(
                                                                 albumSongs,
                                                                 0,
-                                                                com.example.noma.player.RecentlyPlayedType.ALBUM,
+                                                                RecentlyPlayedType.ALBUM,
                                                                 entry.collectionName
                                                             )
                                                         }
@@ -287,13 +560,13 @@ fun HomeScreen(
                                                             playerViewModel?.playQueue(
                                                                 plSongs,
                                                                 0,
-                                                                com.example.noma.player.RecentlyPlayedType.PLAYLIST,
+                                                                RecentlyPlayedType.PLAYLIST,
                                                                 plName
                                                             )
                                                         }
                                                     } else {
                                                         val trackSongs = recentlyPlayed.filterIndexed { i, _ ->
-                                                            recentlyPlayedEntries[i].type == com.example.noma.player.RecentlyPlayedType.TRACK
+                                                            recentlyPlayedEntries[i].type == RecentlyPlayedType.TRACK
                                                         }
                                                         val idx = trackSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
                                                         playerViewModel?.playQueue(trackSongs.ifEmpty { listOf(song) }, idx)
@@ -302,12 +575,13 @@ fun HomeScreen(
                                                 onClick = {
                                                     val colName = entry.collectionName?.takeIf { it.isNotBlank() }
                                                     when {
-                                                        entry.type == com.example.noma.player.RecentlyPlayedType.ALBUM && colName != null -> {
+                                                        entry.type == RecentlyPlayedType.ALBUM && colName != null -> {
                                                             onNavigate(NomaScreen.Album(colName))
                                                         }
-                                                        entry.type == com.example.noma.player.RecentlyPlayedType.PLAYLIST && colName != null -> {
+                                                        entry.type == RecentlyPlayedType.PLAYLIST && colName != null -> {
                                                             val playlistId = userPlaylists.firstOrNull { it.name == colName }?.id
                                                                 ?: when (colName) {
+                                                                    "Favorites" -> "smart_favorites"
                                                                     "Recently Played" -> "smart_recent"
                                                                     "Lossless Hi-Fi" -> "smart_lossless"
                                                                     "All Tracks" -> "smart_all"
@@ -333,102 +607,19 @@ fun HomeScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(28.dp))
-                }
-            }
-
-            // ── Section 5: Jump Back In (2x2 Untouched Albums Card) ──────────
-            if (jumpBackInAlbums.isNotEmpty()) {
-                item(key = "jump_back_in_card") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HorizontalMargin)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(homeCardStyle.fillBrush)
-                            .border(1.dp, homeCardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(16.dp)
-                    ) {
-                        SectionHeader(
-                            title = "Jump Back In",
-                            action = "View All",
-                            onActionClick = { onNavigate(NomaScreen.Library) }
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        val rows = jumpBackInAlbums.chunked(2)
-                        rows.forEachIndexed { rowIdx, rowAlbums ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                rowAlbums.forEachIndexed { colIdx, album ->
-                                    val slotIndex = rowIdx * 2 + colIdx
-                                    AnimatedContent(
-                                        targetState = album,
-                                        transitionSpec = {
-                                            (slideInHorizontally(
-                                                initialOffsetX = { it / 4 },
-                                                animationSpec = spring(
-                                                    stiffness = 1200f,
-                                                    dampingRatio = Spring.DampingRatioNoBouncy
-                                                )
-                                            ) + fadeIn(tween(130))) togetherWith
-                                                (slideOutHorizontally(
-                                                    targetOffsetX = { -it / 4 },
-                                                    animationSpec = tween(110)
-                                                ) + fadeOut(tween(100)))
-                                        },
-                                        contentKey = { it.name },
-                                        label = "jump_back_in_tile_$slotIndex",
-                                        modifier = Modifier.weight(1f)
-                                    ) { animatedAlbum ->
-                                        val isAlbumPlaying = isPlayingState && currentSong?.album == animatedAlbum.name
-                                        JumpBackInAlbumTile(
-                                            album = animatedAlbum,
-                                            isPlayingThisAlbum = isAlbumPlaying,
-                                            onPlayPauseClick = {
-                                                if (currentSong?.album == animatedAlbum.name) {
-                                                    playerViewModel?.togglePlayPause()
-                                                } else {
-                                                    playerViewModel?.playQueue(
-                                                        animatedAlbum.songs,
-                                                        0,
-                                                        com.example.noma.player.RecentlyPlayedType.ALBUM,
-                                                        animatedAlbum.name
-                                                    )
-                                                }
-                                            },
-                                            onClick = {
-                                                onNavigate(NomaScreen.Album(animatedAlbum.name))
-                                            }
-                                        )
-                                    }
-                                }
-                                if (rowAlbums.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                            if (rowIdx < rows.lastIndex) {
-                                Spacer(modifier = Modifier.height(14.dp))
-                            }
-                        }
-                    }
                 }
             }
         }
     }
 }
 
-// ── Home Greeting Row ─────────────────────────────────────────────────────────
+// ── Compact Greeting Header (Profile avatar lives in NomaTopHeader on Home) ──
 
 @Composable
-private fun HomeGreetingRow(
-    profileImageUri: Uri?,
+private fun HomeGreetingTitle(
     userName: String,
-    onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Re-evaluate greeting every minute so time-of-day and day transitions stay accurate
     var clockTick by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -449,50 +640,18 @@ private fun HomeGreetingRow(
         if (cleanName.isNotEmpty()) "$timeSalutation, $cleanName" else timeSalutation
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onProfileClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(NomaSurfaceContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            if (profileImageUri != null) {
-                AsyncImage(
-                    model = profileImageUri,
-                    contentDescription = "Profile",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = "Profile",
-                    tint = NomaOnSurfaceVariant,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-        }
-
-        Text(
-            text = greetingLine,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = NomaOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-    }
+    Text(
+        text = greetingLine,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Bold,
+        color = NomaOnSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
-// ── Track Showcase Card (Editorial Now-Playing Details) ──────────────────────
+// ── Variant A1: Full-Bleed Artwork Deck Card ─────────────────────────────────
 
 @Composable
 private fun HeroTrackShowcaseCard(
@@ -500,22 +659,11 @@ private fun HeroTrackShowcaseCard(
     allSongs: List<Song>,
     isPlaying: Boolean,
     playerViewModel: PlayerViewModel?,
+    onTogglePlayPause: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val audioFormat by playerViewModel?.audioFormat?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
-
-    // Read embedded release date / genre / bitrate via shared bounded LRU cache
-    var extraMeta by remember(activeSong?.id) {
-        mutableStateOf(activeSong?.let { EmbeddedMetadataCache.getCached(it.id) } ?: CachedEmbeddedMetadata())
-    }
-    LaunchedEffect(activeSong) {
-        val song = activeSong ?: return@LaunchedEffect
-        extraMeta = EmbeddedMetadataCache.getOrLoad(context, song)
-    }
-
     val albumTrackCount = remember(allSongs, activeSong?.album) {
         val albumName = activeSong?.album
         if (albumName.isNullOrBlank()) 0 else allSongs.count { it.album == albumName }
@@ -527,92 +675,76 @@ private fun HeroTrackShowcaseCard(
             else -> "Album"
         }
     }
-
-    val codec = activeSong?.codec ?: "AUDIO"
-    val isLossless = codec in setOf("FLAC", "ALAC", "WAV", "DSD")
-    val isHiRes = isLossless && (audioFormat?.contains("24-bit") == true ||
-        audioFormat?.contains("32-bit") == true ||
-        audioFormat?.contains("96 kHz") == true ||
-        audioFormat?.contains("192 kHz") == true ||
-        audioFormat?.contains("88.2 kHz") == true)
-    val tierBadge = when {
-        isHiRes -> "Hi-Res · $codec"
-        isLossless -> "Lossless · $codec"
-        else -> codec
-    }
-
-    val formatDetail = remember(codec, audioFormat, activeSong?.bitrate, extraMeta.bitrateKbps) {
-        val kbps = activeSong?.bitrate ?: extraMeta.bitrateKbps
-        when {
-            !audioFormat.isNullOrBlank() -> "$codec · $audioFormat"
-            kbps != null -> "$codec · $kbps kbps"
-            else -> codec
-        }
-    }
-
-    val releaseDateLabel = remember(extraMeta.releaseDate, activeSong?.year) {
-        extraMeta.releaseDate ?: activeSong?.year?.toString()
-    }
-
-    val fileInfoLabel = remember(activeSong?.sizeBytes, activeSong?.bitrate, extraMeta.bitrateKbps) {
-        val parts = buildList {
-            activeSong?.sizeBytes?.let { bytes ->
-                val mb = bytes / (1024.0 * 1024.0)
-                add(String.format(Locale.US, "%.1f MB", mb))
-            }
-            val kbps = activeSong?.bitrate ?: extraMeta.bitrateKbps
-            if (kbps != null) add("$kbps kbps")
-        }
-        parts.joinToString(" · ").takeIf { it.isNotEmpty() }
-    }
-
-    val genreLabel = activeSong?.genre ?: extraMeta.genre
+    val codecLabel = activeSong?.codec?.trim()?.takeIf { it.isNotEmpty() }
     val cardStyle = rememberHomeCardStyle()
+    val overlayTextShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f
+        )
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(cardStyle.fillBrush)
-            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
+            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(20.dp))
     ) {
-        // ── Cover Art Highlight ──────────────────────────────────────────────
+        // ── Full-Bleed Artwork Banner with Seamless Bottom Dissolve ──────────
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(13.dp))
+                .height(236.dp)
                 .clickable(enabled = activeSong != null, onClick = onOpenNowPlaying)
         ) {
-            TrackArtwork(
-                artworkUri = activeSong?.albumArtUri,
-                iconSize = 64.dp,
-                contentDescription = activeSong?.displayTitle ?: "Artwork",
-                modifier = Modifier.fillMaxSize()
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Black,
+                                    0.58f to Color.Black,
+                                    0.80f to Color.Black.copy(alpha = 0.48f),
+                                    0.94f to Color.Black.copy(alpha = 0.10f),
+                                    1.00f to Color.Transparent
+                                )
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+            ) {
+                TrackArtwork(
+                    artworkUri = activeSong?.albumArtUri,
+                    iconSize = 64.dp,
+                    contentDescription = activeSong?.displayTitle ?: "Artwork",
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-            // Subtle bottom vignette for depth
+            // Subtle protective top scrim so plain white status & codec labels stay legible on bright art
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))
+                            listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent)
                         )
                     )
             )
 
-            // Top-left live status badge
+            // Top-left live status label (plain, no heavy pill container)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .clip(RoundedCornerShape(percent = 30))
-                    .background(Color.Black.copy(alpha = 0.56f))
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -623,88 +755,123 @@ private fun HeroTrackShowcaseCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.72f))
+                            .background(Color.White.copy(alpha = 0.85f))
                     )
                 }
                 Text(
                     text = if (isPlaying) "Now playing" else "Up next",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    style = TextStyle(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.94f),
+                        shadow = overlayTextShadow
+                    )
                 )
             }
 
-            // Top-right format / hi-res badge
-            if (activeSong != null) {
-                Box(
+            // Top-right plain codec readout (no sample rate/bitrate, no pill/container)
+            if (codecLabel != null) {
+                Text(
+                    text = codecLabel,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                        color = Color.White.copy(alpha = 0.94f),
+                        shadow = overlayTextShadow
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(percent = 30))
-                        .background(Color.Black.copy(alpha = 0.56f))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = tierBadge,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                )
             }
         }
 
-        // ── Identity, Waveform & Song Specs ──────────────────────────────────
+        // ── Track Identity, Play Button & Live 52-Bar Waveform ───────────────
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
         ) {
-            // Release type + Album/EP name kicker
-            if (activeSong != null && activeSong.album.isNotBlank()) {
-                Text(
-                    text = "$releaseKind  ·  ${activeSong.album}",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NomaOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (albumTrackCount > 1) {
-                                Modifier.clickable { onOpenAlbum(activeSong.album) }
-                            } else Modifier
+                        .weight(1f)
+                        .clickable(enabled = activeSong != null, onClick = onOpenNowPlaying)
+                ) {
+                    if (activeSong != null && activeSong.album.isNotBlank()) {
+                        Text(
+                            text = "$releaseKind  ·  ${activeSong.album}",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NomaOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (albumTrackCount > 1) {
+                                        Modifier.clickable { onOpenAlbum(activeSong.album) }
+                                    } else Modifier
+                                )
                         )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+
+                    Text(
+                        text = activeSong?.displayTitle ?: "No track selected",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NomaOnSurface,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000)
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = activeSong?.artist ?: "Pick a song from Library to begin",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NomaOnSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // 48dp touch target wrapping 44dp circular Play/Pause action button
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = activeSong != null, onClick = onTogglePlayPause),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(NomaOnSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = NomaOnPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
             }
 
-            // Track Title
-            Text(
-                text = activeSong?.displayTitle ?: "No track selected",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = NomaOnSurface,
-                maxLines = 1,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000)
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Artist
-            Text(
-                text = activeSong?.artist ?: "Pick a song from Library to begin",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = NomaOnSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Visualizer waveform progress bar + timestamps (isolated 10 Hz scope)
             HeroPlaybackScrubberSection(
@@ -712,76 +879,7 @@ private fun HeroTrackShowcaseCard(
                 isPlaying = isPlaying,
                 playerViewModel = playerViewModel
             )
-
-            // Plain-text Song Details Grid
-            if (activeSong != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.75.dp)
-                        .background(NomaOutlineVariant.copy(alpha = 0.28f))
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val specs = buildList<Pair<String, String>> {
-                    add("Format" to formatDetail)
-                    add("Release" to (releaseDateLabel ?: "—"))
-                    if (fileInfoLabel != null) {
-                        add("File" to fileInfoLabel)
-                    }
-                    if (!genreLabel.isNullOrBlank()) {
-                        add("Genre" to genreLabel)
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    specs.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            pair.forEachIndexed { colIdx, (label, value) ->
-                                TrackSpecItem(
-                                    label = label,
-                                    value = value,
-                                    modifier = Modifier.weight(if (colIdx == 0) 1.35f else 1f)
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun TrackSpecItem(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = NomaOnSurfaceVariant,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NomaOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1091,9 +1189,11 @@ private fun formatPlayedAtLabel(playedAtMs: Long): String {
 }
 
 @Composable
-private fun JumpBackInAlbumTile(
-    album: com.example.noma.player.JumpBackInAlbum,
-    isPlayingThisAlbum: Boolean,
+private fun HomeSquareCollectionTile(
+    title: String,
+    subtitle: String,
+    artworkUri: Uri?,
+    isPlayingThis: Boolean,
     onPlayPauseClick: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1110,8 +1210,8 @@ private fun JumpBackInAlbumTile(
                 .clip(RoundedCornerShape(12.dp))
         ) {
             TrackArtwork(
-                artworkUri = album.artworkUri,
-                contentDescription = album.name,
+                artworkUri = artworkUri,
+                contentDescription = title,
                 iconSize = 32.dp,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1119,7 +1219,7 @@ private fun JumpBackInAlbumTile(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
-                    .size(28.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.58f))
                     .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -1127,16 +1227,16 @@ private fun JumpBackInAlbumTile(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isPlayingThisAlbum) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlayingThisAlbum) "Pause" else "Play",
+                    imageVector = if (isPlayingThis) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlayingThis) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = album.name,
+            text = title,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = NomaOnSurface,
@@ -1144,7 +1244,7 @@ private fun JumpBackInAlbumTile(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = album.artist,
+            text = subtitle,
             fontSize = 11.sp,
             color = NomaOnSurfaceVariant,
             maxLines = 1,

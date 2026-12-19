@@ -42,6 +42,7 @@ import com.example.noma.data.MusicRepository
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
+import com.example.noma.data.resolveAlbumArtistName
 import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.service.MusicService
@@ -1308,7 +1309,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 Triple(
                     JumpBackInAlbum(
                         name = albumName,
-                        artist = albumSongs.first().artist,
+                        artist = resolveAlbumArtistName(albumSongs),
                         artworkUri = albumSongs.firstNotNullOfOrNull { it.albumArtUri },
                         songs = albumSongs
                     ),
@@ -1322,7 +1323,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     { it.third }   // fewest total plays first
                 )
             )
-            .take(4)
+            .take(8)
             .map { it.first }
             .toList()
     }

@@ -2,6 +2,7 @@ package com.example.noma.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,8 @@ private val HeaderHorizontalMargin = 20.dp
 fun NomaTopHeader(
     shrinkFractionProvider: () -> Float,
     statusBarTop: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingContent: @Composable () -> Unit = {}
 ) {
     val bgColor = NomaBackground
     val dividerColor = NomaOutlineVariant
@@ -54,7 +56,7 @@ fun NomaTopHeader(
                     )
                 }
             }
-            .padding(top = statusBarTop, start = HeaderHorizontalMargin, end = HeaderHorizontalMargin),
+            .padding(top = statusBarTop, start = HeaderHorizontalMargin, end = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -78,6 +80,8 @@ fun NomaTopHeader(
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 }
             )
+            Spacer(modifier = Modifier.weight(1f))
+            trailingContent()
         }
     }
 }

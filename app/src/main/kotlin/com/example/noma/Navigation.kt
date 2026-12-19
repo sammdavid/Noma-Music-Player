@@ -4,13 +4,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -19,10 +24,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.noma.ui.theme.NomaBackground
+import com.example.noma.ui.theme.NomaOnSurfaceVariant
+import com.example.noma.ui.theme.NomaOutlineVariant
+import com.example.noma.ui.theme.NomaSurfaceContainer
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -102,9 +119,25 @@ fun MainNavigation(
     val isPlayingState by playerViewModel.isPlaying.collectAsStateWithLifecycle()
     val isSplitMode by playerViewModel.isDockExpanded.collectAsStateWithLifecycle()
     val audioOutput by playerViewModel.audioOutput.collectAsStateWithLifecycle()
+    val profileImageUri by playerViewModel.profileImageUri.collectAsStateWithLifecycle()
     val activeSong = currentSong ?: savedRecentlyPlayed.firstOrNull()?.song ?: songs.firstOrNull()
 
     val currentScreen = backStack.lastOrNull() as? NomaScreen ?: NomaScreen.Home
+
+    // Hide the floating mini-player while Home's top A1 Hero Deck Card is prominently in view
+    val isHomeHeroVisible by remember(currentScreen) {
+        derivedStateOf {
+            currentScreen is NomaScreen.Home &&
+                (homeListState.firstVisibleItemIndex == 0 ||
+                    (homeListState.firstVisibleItemIndex == 1 && homeListState.firstVisibleItemScrollOffset < 360))
+        }
+    }
+    val showMiniPlayer = !isHomeHeroVisible
+    val bottomScrimHeight by animateDpAsState(
+        targetValue = if (showMiniPlayer && !isSplitMode && activeSong != null) 164.dp else 104.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "BottomScrimHeight"
+    )
 
     val headerShrinkAnimatable = remember { Animatable(0f) }
 
@@ -272,7 +305,47 @@ fun MainNavigation(
         NomaTopHeader(
             shrinkFractionProvider = { headerShrinkAnimatable.value },
             statusBarTop = statusBarTop,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier.align(Alignment.TopCenter),
+            trailingContent = {
+                AnimatedVisibility(
+                    visible = currentScreen is NomaScreen.Home,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable { navigateTo(NomaScreen.Profile) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(NomaSurfaceContainer)
+                                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (profileImageUri != null) {
+                                AsyncImage(
+                                    model = profileImageUri,
+                                    contentDescription = "Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = "Profile",
+                                    tint = NomaOnSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         )
 
         // Soft bottom fade scrim behind the frosted glass dock so scrolling cards separate cleanly
@@ -280,7 +353,7 @@ fun MainNavigation(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(144.dp)
+                .height(bottomScrimHeight)
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
@@ -296,6 +369,7 @@ fun MainNavigation(
             currentScreen = currentScreen,
             onNavigate = navigateTo,
             isSplitMode = isSplitMode,
+            showMiniPlayer = showMiniPlayer,
             activeSong = activeSong,
             isPlaying = isPlayingState,
             audioOutput = audioOutput,
