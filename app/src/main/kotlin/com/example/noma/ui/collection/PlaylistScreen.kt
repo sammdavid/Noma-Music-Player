@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.IosShare
@@ -116,6 +117,7 @@ import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
+import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.CollectionMiniPlayer
 import com.example.noma.ui.components.TrackArtwork
@@ -572,7 +574,8 @@ fun PlaylistScreen(
                                             } else {
                                                 Toast.makeText(context, "No preview available for this track", Toast.LENGTH_SHORT).show()
                                             }
-                                        }
+                                        },
+                                        onAcquire = { onNavigate(rec.toAcquireScreen()) }
                                     )
                                 }
                             }
@@ -1527,7 +1530,8 @@ private fun RecommendedTrackRow(
     track: RecommendedTrack,
     isPreviewing: Boolean,
     showDivider: Boolean,
-    onPreviewClick: () -> Unit
+    onPreviewClick: () -> Unit,
+    onAcquire: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1606,6 +1610,21 @@ private fun RecommendedTrackRow(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onAcquire),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = "Acquire this track",
+                    tint = NomaOnSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
             }
         }
         if (showDivider) {
