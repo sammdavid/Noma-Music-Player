@@ -164,12 +164,12 @@ fun OnlinePreviewTrackRow(
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
             if (onAcquire != null) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onAcquire),
                     contentAlignment = Alignment.Center
@@ -181,7 +181,6 @@ fun OnlinePreviewTrackRow(
                         modifier = Modifier.size(19.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(2.dp))
             }
 
             if (!hasPreview) {
@@ -207,7 +206,7 @@ fun OnlinePreviewTrackRow(
 
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onTogglePreview),
                     contentAlignment = Alignment.Center

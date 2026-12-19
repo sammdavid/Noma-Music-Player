@@ -300,25 +300,32 @@ fun NowPlayingScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = statusBarHeight, start = 20.dp, end = 20.dp),
+                        .padding(top = statusBarHeight, start = 12.dp, end = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Smooth circular collapse button (stays strictly round)
+                    // 48dp touch target wrapping the 32dp circular collapse button
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(NowPlayingBg.copy(alpha = 0.45f))
                             .clickable(enabled = morphFraction < 0.2f, onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Collapse",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(NowPlayingBg.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Collapse",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     // Understated uppercase tracker label
@@ -330,23 +337,30 @@ fun NowPlayingScreen(
                         color = NowPlayingOnSurface
                     )
 
-                    // Secondary action: 3-dot track options menu
+                    // 48dp touch target wrapping the 32dp circular 3-dot track options button
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(NowPlayingBg.copy(alpha = 0.45f))
                             .clickable(enabled = morphFraction < 0.2f && activeSong != null) {
                                 showTrackOptionsSheet = true
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Track options",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(NowPlayingBg.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Track options",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

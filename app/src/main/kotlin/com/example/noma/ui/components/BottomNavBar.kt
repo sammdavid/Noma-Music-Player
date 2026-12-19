@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -288,8 +290,8 @@ fun NomaBottomBar(
                 if (extrasProgress > 0.02f) {
                     Box(
                         modifier = Modifier
-                            .width(36.dp * extrasProgress)
-                            .height(36.dp)
+                            .width(44.dp * extrasProgress)
+                            .height(48.dp)
                             .graphicsLayer {
                                 alpha = extrasProgress
                                 scaleX = 0.6f + 0.4f * extrasProgress
@@ -306,33 +308,38 @@ fun NomaBottomBar(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp * extrasProgress))
                 }
 
-                // Play / Pause button (always visible in both stacked & merged states)
+                // Play / Pause button (48dp touch target wrapping 38dp visual pill)
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(NomaOnSurface)
                         .clickable(onClick = onTogglePlayPause),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = NomaOnPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(NomaOnSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = NomaOnPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
                 // Next track button (visible in stacked state, smoothly collapses as player merges)
                 if (extrasProgress > 0.02f) {
-                    Spacer(modifier = Modifier.width(2.dp * extrasProgress))
                     Box(
                         modifier = Modifier
-                            .width(36.dp * extrasProgress)
-                            .height(36.dp)
+                            .width(44.dp * extrasProgress)
+                            .height(48.dp)
                             .graphicsLayer {
                                 alpha = extrasProgress
                                 scaleX = 0.6f + 0.4f * extrasProgress
@@ -418,10 +425,14 @@ private fun MorphEdgeButton(
         Row(
             modifier = Modifier
                 .width(pillWidth)
-                .height(46.dp)
+                .height(48.dp)
                 .clip(DockCornerShape)
                 .background(if (selected) glassStyle.activeTabFill else Color.Transparent)
-                .clickable(onClick = onClick),
+                .selectable(
+                    selected = selected,
+                    role = Role.Tab,
+                    onClick = onClick
+                ),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -450,10 +461,15 @@ private fun NavIconItem(
     Row(
         modifier = Modifier
             .width(width)
-            .height(46.dp)
+            .height(48.dp)
             .clip(DockCornerShape)
             .background(if (selected) activeTabFill else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick),
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.Tab,
+                onClick = onClick
+            ),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

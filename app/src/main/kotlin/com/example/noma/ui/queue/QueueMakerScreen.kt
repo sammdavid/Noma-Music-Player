@@ -231,25 +231,32 @@ fun QueueMakerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(NomaCardSurface)
-                        .border(1.dp, QueuePillBorder, CircleShape)
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = NomaOnSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(NomaCardSurface)
+                            .border(1.dp, QueuePillBorder, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = NomaOnSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -261,7 +268,7 @@ fun QueueMakerScreen(
                     )
                     Text(
                         text = if (liveQueue.isNotEmpty()) {
-                            "${liveQueue.size} tracks · ${totalQueueDurationMin}m"
+                            "${liveQueue.size} ${if (liveQueue.size == 1) "track" else "tracks"} · ${formatQueueDuration(totalQueueDurationMin)}"
                         } else {
                             "Build and reorder your queue"
                         },
@@ -276,7 +283,7 @@ fun QueueMakerScreen(
                             playlistNameDraft = "My Queue"
                             showSavePlaylistDialog = true
                         },
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
@@ -962,7 +969,7 @@ fun QueueMakerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${draftTracks.size} ${if (draftTracks.size == 1) "track" else "tracks"} · ${draftDurationMin}m",
+                        text = "${draftTracks.size} ${if (draftTracks.size == 1) "track" else "tracks"} · ${formatQueueDuration(draftDurationMin)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NomaOnSurface
@@ -1203,5 +1210,16 @@ private fun BuilderCollectionRow(
                 .height(0.6.dp)
                 .background(NomaOutlineVariant.copy(alpha = 0.28f))
         )
+    }
+}
+
+private fun formatQueueDuration(totalMin: Int): String {
+    return when {
+        totalMin >= 60 -> {
+            val hours = totalMin / 60
+            val mins = totalMin % 60
+            if (mins == 0) "$hours hr" else "$hours hr $mins min"
+        }
+        else -> "$totalMin min"
     }
 }

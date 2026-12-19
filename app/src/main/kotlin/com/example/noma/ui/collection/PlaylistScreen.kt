@@ -139,7 +139,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val PlaylistHorizontalMargin = 24.dp
+private val PlaylistHorizontalMargin = 20.dp
 private val PlaylistPillBackground: Color get() = NomaCardSurface
 private val PlaylistPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
 private val DestructiveRed = Color(0xFFE53935)
