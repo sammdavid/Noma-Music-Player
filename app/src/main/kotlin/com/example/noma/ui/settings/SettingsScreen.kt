@@ -64,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -314,7 +316,7 @@ fun SettingsScreen(
                 )
                 IconButton(
                     onClick = { folderPickerLauncher.launch(null) },
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
@@ -356,7 +358,7 @@ fun SettingsScreen(
                             )
                             IconButton(
                                 onClick = { playerViewModel?.removeMusicFolder(folder) },
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
@@ -661,6 +663,7 @@ private fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = "Toggle $title" },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = NomaOnPrimary,
                 checkedTrackColor = NomaOnSurface,

@@ -99,7 +99,7 @@ import com.example.noma.ui.theme.NomaSurfaceHighest
 import com.example.noma.ui.theme.NomaSurfaceLow
 import com.example.noma.ui.theme.NomaOutlineVariant
 
-private val HorizontalMargin = 24.dp
+private val HorizontalMargin = 20.dp
 
 @Composable
 fun HomeScreen(
@@ -741,11 +741,11 @@ private fun HeroTrackShowcaseCard(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            pair.forEach { (label, value) ->
+                            pair.forEachIndexed { colIdx, (label, value) ->
                                 TrackSpecItem(
                                     label = label,
                                     value = value,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(if (colIdx == 0) 1.35f else 1f)
                                 )
                             }
                             if (pair.size == 1) {
@@ -1122,6 +1122,7 @@ private fun JumpBackInAlbumTile(
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.58f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                     .clickable(onClick = onPlayPauseClick),
                 contentAlignment = Alignment.Center
             ) {

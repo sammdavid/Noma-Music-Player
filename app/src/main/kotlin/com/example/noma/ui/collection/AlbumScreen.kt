@@ -93,7 +93,7 @@ import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutline
 import com.example.noma.ui.theme.NomaOutlineVariant
 
-private val HorizontalMargin = 24.dp
+private val HorizontalMargin = 20.dp
 private val SecondaryPillBackground: Color get() = NomaCardSurface
 private val SecondaryPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
 

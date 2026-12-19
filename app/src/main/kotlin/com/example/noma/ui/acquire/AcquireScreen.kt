@@ -150,25 +150,32 @@ fun AcquireScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AcquireHorizontalMargin, vertical = 12.dp),
+                .padding(start = 14.dp, end = AcquireHorizontalMargin, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(cardStyle.fillBrush)
-                    .border(1.dp, cardStyle.borderBrush, CircleShape)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = NomaOnSurface,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(cardStyle.fillBrush)
+                        .border(1.dp, cardStyle.borderBrush, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = NomaOnSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -414,21 +421,39 @@ private fun TargetSummaryCard(target: AcquireTarget) {
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            val subtitle = buildList {
+            val metaText = buildList {
                 add(target.artist)
                 if (target.album.isNotBlank()) add(target.album)
-                if (target.durationSec > 0) {
-                    add("%d:%02d".format(target.durationSec / 60, target.durationSec % 60))
-                }
             }.joinToString(" · ")
-            Text(
-                text = subtitle,
-                fontFamily = PlusJakartaSansFamily,
-                fontSize = 12.sp,
-                color = NomaOnSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val durationText = if (target.durationSec > 0) {
+                "%d:%02d".format(target.durationSec / 60, target.durationSec % 60)
+            } else {
+                null
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = metaText,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 12.sp,
+                    color = NomaOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (durationText != null) {
+                    Text(
+                        text = " · $durationText",
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 12.sp,
+                        color = NomaOnSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
     }
 }
@@ -574,21 +599,39 @@ private fun CandidateCard(
                     lineHeight = 17.sp
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val sub = buildList {
-                    if (candidate.uploader.isNotBlank()) add(candidate.uploader)
-                    if (candidate.durationSec > 0) {
-                        add("%d:%02d".format(candidate.durationSec / 60, candidate.durationSec % 60))
+                val uploaderText = candidate.uploader.trim()
+                val durationText = if (candidate.durationSec > 0) {
+                    "%d:%02d".format(candidate.durationSec / 60, candidate.durationSec % 60)
+                } else {
+                    null
+                }
+                if (uploaderText.isNotEmpty() || durationText != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uploaderText.isNotEmpty()) {
+                            Text(
+                                text = uploaderText,
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 11.5.sp,
+                                color = NomaOnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        if (durationText != null) {
+                            Text(
+                                text = if (uploaderText.isNotEmpty()) " · $durationText" else durationText,
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 11.5.sp,
+                                color = NomaOnSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
-                }.joinToString(" · ")
-                if (sub.isNotEmpty()) {
-                    Text(
-                        text = sub,
-                        fontFamily = PlusJakartaSansFamily,
-                        fontSize = 11.5.sp,
-                        color = NomaOnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))

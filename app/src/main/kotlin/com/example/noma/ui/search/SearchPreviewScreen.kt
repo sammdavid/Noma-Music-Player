@@ -611,7 +611,7 @@ fun SearchPreviewScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         DiscoverySectionHeader(
                                             title = "Artists",
-                                            actionLabel = "See all",
+                                            actionLabel = "View All",
                                             onActionClick = {
                                                 selectedTab = OnlineSearchTab.ARTISTS
                                                 immediateTrigger++
@@ -648,7 +648,7 @@ fun SearchPreviewScreen(
                                 item(key = "all_tracks_header") {
                                     DiscoverySectionHeader(
                                         title = "Tracks",
-                                        actionLabel = "See all",
+                                        actionLabel = "View All",
                                         onActionClick = {
                                             selectedTab = OnlineSearchTab.TRACKS
                                             immediateTrigger++
@@ -686,7 +686,7 @@ fun SearchPreviewScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         DiscoverySectionHeader(
                                             title = "Albums",
-                                            actionLabel = "See all",
+                                            actionLabel = "View All",
                                             onActionClick = {
                                                 selectedTab = OnlineSearchTab.ALBUMS
                                                 immediateTrigger++

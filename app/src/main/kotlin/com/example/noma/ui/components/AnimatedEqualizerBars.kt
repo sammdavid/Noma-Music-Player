@@ -32,18 +32,21 @@ fun AnimatedEqualizerBars(
     if (isPlaying) {
         LiveEqualizerBars(modifier = modifier, color = color)
     } else {
+        // Staggered static bars when paused so it reads as a paused equalizer rather than an ellipsis ("...")
+        val pausedHeights = listOf(0.38f, 0.78f, 0.52f)
+        val pausedColor = color.copy(alpha = 0.65f)
         Row(
             modifier = modifier.height(14.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            repeat(3) {
+            pausedHeights.forEach { fraction ->
                 Box(
                     modifier = Modifier
                         .width(2.5.dp)
-                        .fillMaxHeight(0.14f)
+                        .fillMaxHeight(fraction)
                         .clip(RoundedCornerShape(50))
-                        .background(color)
+                        .background(pausedColor)
                 )
             }
         }

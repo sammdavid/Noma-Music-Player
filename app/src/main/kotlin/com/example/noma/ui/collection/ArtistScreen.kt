@@ -103,7 +103,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val ArtistHorizontalMargin = 24.dp
+private val ArtistHorizontalMargin = 20.dp
 private val ArtistPillBackground: Color get() = NomaCardSurface
 private val ArtistPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
 
@@ -617,7 +617,7 @@ fun ArtistScreen(
                         )
                         if (allArtistSongs.size > 4) {
                             Text(
-                                text = if (showAllTracks) "Show less" else "See all",
+                                text = if (showAllTracks) "Show Less" else "View All",
                                 fontFamily = PlusJakartaSansFamily,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
