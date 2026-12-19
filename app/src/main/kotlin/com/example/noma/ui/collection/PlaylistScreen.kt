@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -120,8 +121,10 @@ import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.CollectionMiniPlayer
+import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.TrackOptionsBottomSheet
+import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
@@ -263,6 +266,8 @@ fun PlaylistScreen(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val topBarCollapse by rememberCollectionCollapseFraction(listState)
 
     Box(
         modifier = Modifier
@@ -270,6 +275,7 @@ fun PlaylistScreen(
             .background(NomaBackground)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = navBarBottom + if (currentSong != null) 88.dp else 32.dp)
         ) {
@@ -585,161 +591,153 @@ fun PlaylistScreen(
             }
         }
 
-        // Floating back button
-        Box(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 8.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(NomaBackground.copy(alpha = 0.85f))
-                .border(1.dp, PlaylistPillBorder, CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = NomaOnSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        // Top-right 3-dot options button (consistent styling with Back button)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(end = 16.dp, top = 8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(NomaBackground.copy(alpha = 0.85f))
-                    .border(1.dp, PlaylistPillBorder, CircleShape)
-                    .clickable { showOptionsMenu = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "Playlist options",
-                    tint = NomaOnSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            DropdownMenu(
-                expanded = showOptionsMenu,
-                onDismissRequest = { showOptionsMenu = false },
-                containerColor = NomaBackground,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, PlaylistPillBorder)
-            ) {
-                if (userPlaylist != null) {
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = NomaOnSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = "Edit playlist",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurface
-                            )
-                        },
-                        onClick = {
-                            showOptionsMenu = false
-                            showEditDialog = true
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                contentDescription = null,
-                                tint = NomaOnSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = "Add songs to playlist",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurface
-                            )
-                        },
-                        onClick = {
-                            showOptionsMenu = false
-                            addTracksQuery = ""
-                            pickedTrackIds.clear()
-                            pickedTrackIds.addAll(userPlaylist.songIds)
-                            showAddTracksCard = true
-                        }
-                    )
-                }
-
-                DropdownMenuItem(
-                    leadingIcon = {
+        // Collapsing top bar with back button, scrolled title, and playlist options menu
+        CollectionTopBar(
+            title = playlistTitle,
+            collapseFraction = topBarCollapse,
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter),
+            trailingContent = { pillAlpha ->
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { showOptionsMenu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(NomaBackground.copy(alpha = 0.85f * pillAlpha))
+                            .border(
+                                width = 1.dp,
+                                color = PlaylistPillBorder.copy(alpha = PlaylistPillBorder.alpha * pillAlpha),
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.IosShare,
-                            contentDescription = null,
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Playlist options",
                             tint = NomaOnSurface,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
-                    },
-                    text = {
-                        Text(
-                            text = "Export playlist",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NomaOnSurface
-                        )
-                    },
-                    onClick = {
-                        showOptionsMenu = false
-                        val safeName = playlistTitle
-                            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                            .trim()
-                            .ifEmpty { "playlist" }
-                        exportM3u8Launcher.launch("$safeName.m3u8")
                     }
-                )
+                }
 
-                if (userPlaylist != null) {
+                DropdownMenu(
+                    expanded = showOptionsMenu,
+                    onDismissRequest = { showOptionsMenu = false },
+                    containerColor = NomaBackground,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, PlaylistPillBorder)
+                ) {
+                    if (userPlaylist != null) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    tint = NomaOnSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Edit playlist",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NomaOnSurface
+                                )
+                            },
+                            onClick = {
+                                showOptionsMenu = false
+                                showEditDialog = true
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    contentDescription = null,
+                                    tint = NomaOnSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Add songs to playlist",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NomaOnSurface
+                                )
+                            },
+                            onClick = {
+                                showOptionsMenu = false
+                                addTracksQuery = ""
+                                pickedTrackIds.clear()
+                                pickedTrackIds.addAll(userPlaylist.songIds)
+                                showAddTracksCard = true
+                            }
+                        )
+                    }
+
                     DropdownMenuItem(
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = Icons.Default.IosShare,
                                 contentDescription = null,
-                                tint = DestructiveRed,
+                                tint = NomaOnSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                         },
                         text = {
                             Text(
-                                text = "Delete playlist",
+                                text = "Export playlist",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = DestructiveRed
+                                color = NomaOnSurface
                             )
                         },
                         onClick = {
                             showOptionsMenu = false
-                            showDeleteConfirmDialog = true
+                            val safeName = playlistTitle
+                                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                                .trim()
+                                .ifEmpty { "playlist" }
+                            exportM3u8Launcher.launch("$safeName.m3u8")
                         }
                     )
+
+                    if (userPlaylist != null) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = DestructiveRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Delete playlist",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DestructiveRed
+                                )
+                            },
+                            onClick = {
+                                showOptionsMenu = false
+                                showDeleteConfirmDialog = true
+                            }
+                        )
+                    }
                 }
             }
-        }
+        )
 
         // Bottom floating media player when a track is loaded/playing
         CollectionMiniPlayer(

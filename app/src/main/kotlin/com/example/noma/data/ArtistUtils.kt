@@ -6,6 +6,7 @@ private val TitleFeatureClauseRegex = Regex(
     """(?i)\s*(?:\(\s*(?:feat\.?|ft\.?|featuring)\s+[^()]*\)|\[\s*(?:feat\.?|ft\.?|featuring)\s+[^\[\]]*\])"""
 )
 private val MultiSpaceRegex = Regex("""\s{2,}""")
+private val FourDigitYearRegex = Regex("""\b(19\d{2}|20\d{2})\b""")
 
 /**
  * Removes parenthesized/bracketed featured-artist clauses (e.g. "(feat. Artist B)",
@@ -117,4 +118,80 @@ fun extractFeaturedArtists(albumSongs: List<Song>, mainArtistName: String): List
         }
     }
     return result
+}
+
+/**
+ * Extracts a 4-digit release year from formatted date strings such as `"Mar 23, 2004"`,
+ * `"2026-05-01"`, or `"1999"`, falling back to [fallbackYear] when valid.
+ */
+fun extractReleaseYear(dateText: String?, fallbackYear: Int? = null): String? {
+    if (!dateText.isNullOrBlank()) {
+        FourDigitYearRegex.find(dateText)?.value?.let { return it }
+    }
+    return fallbackYear?.takeIf { it in 1900..2100 }?.toString()
+}
+
+/**
+ * Resolves the display artist name for a local album without mislabeling single-artist albums
+ * that contain guest/featured collaborations as `"Various Artists"`.
+ */
+fun resolveAlbumArtistName(
+    artistCredits: List<String>,
+    albumArtists: List<String?> = emptyList()
+): String {
+    if (artistCredits.isEmpty()) return "Unknown Artist"
+
+    // 1. Prefer explicit non-VA albumArtist metadata when consistent
+    val cleanAlbumArtists = albumArtists
+        .mapNotNull { it?.trim()?.takeIf { a -> a.isNotEmpty() && !a.equals("<unknown>", ignoreCase = true) } }
+    val nonVaAlbumArtists = cleanAlbumArtists.filterNot {
+        it.equals("Various Artists", ignoreCase = true) || it.equals("VA", ignoreCase = true)
+    }
+    if (nonVaAlbumArtists.isNotEmpty()) {
+        val grouped = nonVaAlbumArtists.groupingBy { it.lowercase() }.eachCount()
+        val topKey = grouped.maxByOrNull { it.value }?.key
+        if (topKey != null && grouped[topKey]!! * 2 >= nonVaAlbumArtists.size) {
+            return nonVaAlbumArtists.first { it.equals(topKey, ignoreCase = true) }
+        }
+    }
+
+    // 2. Single distinct track artist string
+    val cleanArtists = artistCredits
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+    val distinctArtists = cleanArtists.distinctBy { it.lowercase() }
+    if (distinctArtists.isEmpty()) return "Unknown Artist"
+    if (distinctArtists.size == 1) return distinctArtists.first()
+
+    // 3. Check for a dominant primary artist across tracks (handles featured/collab tracks like "Billie Eilish, Vince Staples")
+    val primaryCounts = LinkedHashMap<String, Int>()
+    val canonicalNames = HashMap<String, String>()
+    cleanArtists.forEach { raw ->
+        val seenInTrack = HashSet<String>()
+        primaryArtistNames(raw).forEach { name ->
+            val key = name.lowercase()
+            if (key != "unknown artist" && seenInTrack.add(key)) {
+                primaryCounts[key] = (primaryCounts[key] ?: 0) + 1
+                canonicalNames.putIfAbsent(key, name)
+            }
+        }
+    }
+    val topPrimary = primaryCounts.maxByOrNull { it.value }
+    if (topPrimary != null) {
+        val count = topPrimary.value
+        val total = cleanArtists.size
+        val isDominant = if (total == 2) count == 2 else count * 2 > total
+        if (isDominant) {
+            return canonicalNames[topPrimary.key] ?: "Various Artists"
+        }
+    }
+
+    return "Various Artists"
+}
+
+fun resolveAlbumArtistName(albumSongs: List<Song>): String {
+    return resolveAlbumArtistName(
+        artistCredits = albumSongs.map { it.artist },
+        albumArtists = albumSongs.map { it.albumArtist }
+    )
 }

@@ -38,6 +38,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -90,6 +92,7 @@ fun MainNavigation(
     val searchListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
     val profileScrollState = rememberScrollState()
+    val settingsScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -118,8 +121,11 @@ fun MainNavigation(
             if (libraryListState.firstVisibleItemIndex > 0) 1f
             else (libraryListState.firstVisibleItemScrollOffset / 140f).coerceIn(0f, 1f)
         }
-        NomaScreen.Profile, NomaScreen.Settings -> {
+        NomaScreen.Profile -> {
             (profileScrollState.value / 140f).coerceIn(0f, 1f)
+        }
+        NomaScreen.Settings -> {
+            (settingsScrollState.value / 140f).coerceIn(0f, 1f)
         }
         else -> 0f
     }
@@ -180,7 +186,21 @@ fun MainNavigation(
         }
     }
 
+    val isAnyOverlayOpen = activeDetailScreen != null || isNowPlayingOpen
+
     Box(modifier = Modifier.fillMaxSize()) {
+        // Base tab layer: hidden from accessibility while a full-screen detail or Now Playing overlay is active
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isAnyOverlayOpen) {
+                        Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         // Base screens swipe horizontally underneath the stationary top header and bottom navbar
         NavDisplay(
             backStack = backStack,
@@ -242,7 +262,7 @@ fun MainNavigation(
                     SettingsScreen(
                         onNavigate = navigateTo,
                         playerViewModel = playerViewModel,
-                        scrollState = profileScrollState
+                        scrollState = settingsScrollState
                     )
                 }
             }
@@ -296,6 +316,7 @@ fun MainNavigation(
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
         )
+        }
 
         // Registered AFTER NavDisplay so system back gesture obeys overlay & tab history priority (LIFO)
         BackHandler(enabled = !isNowPlayingOpen && activeDetailScreen == null && backStack.size > 1) {
@@ -321,6 +342,13 @@ fun MainNavigation(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
+                    .then(
+                        if (isNowPlayingOpen) {
+                            Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 when (val detail = activeDetailScreen ?: lastDetailScreen) {
                     is NomaScreen.Album -> {

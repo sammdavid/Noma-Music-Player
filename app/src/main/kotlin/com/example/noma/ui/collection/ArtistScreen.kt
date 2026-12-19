@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +75,7 @@ import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.data.extractFeaturedArtists
+import com.example.noma.data.extractReleaseYear
 import com.example.noma.data.formattedDuration
 import com.example.noma.data.isAlbumCreatedByArtist
 import com.example.noma.data.primaryArtistNames
@@ -84,8 +86,10 @@ import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.CollectionMiniPlayer
+import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.TrackArtwork
+import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
@@ -290,7 +294,7 @@ fun ArtistScreen(
                     songs = emptyList(),
                     artworkUri = null,
                     releaseKind = album.recordType,
-                    year = album.releaseDate?.take(4)?.toIntOrNull(),
+                    year = extractReleaseYear(album.releaseDate)?.toIntOrNull(),
                     totalDurationMs = 0L,
                     totalSizeBytes = 0L,
                     codec = "",
@@ -364,6 +368,8 @@ fun ArtistScreen(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val topBarCollapse by rememberCollectionCollapseFraction(listState)
     var showAllDiscography by remember(artistName, deezerArtistId) { mutableStateOf(false) }
     var showAllTracks by remember(artistName, deezerArtistId) { mutableStateOf(false) }
 
@@ -373,6 +379,7 @@ fun ArtistScreen(
             .background(NomaBackground)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 bottom = navBarBottom + if (currentSong != null) 96.dp else 36.dp
@@ -806,9 +813,10 @@ fun ArtistScreen(
                         rowReleases.forEach { release ->
                             val isReleaseActive = !isOnline && currentSong != null && release.songs.any { it.id == currentSong?.id }
                             val isReleasePlaying = isReleaseActive && isPlaying
-                            val resolvedYear = release.releaseDateText?.take(4)
-                                ?: releaseDatesByAlbum[release.title]?.take(4)
-                                ?: release.year?.toString()
+                            val resolvedYear = extractReleaseYear(
+                                dateText = release.releaseDateText ?: releaseDatesByAlbum[release.title],
+                                fallbackYear = release.year
+                            )
 
                             DiscographyGridCard(
                                 release = release,
@@ -912,25 +920,13 @@ fun ArtistScreen(
             }
         }
 
-        // Floating back button (consistent with AlbumScreen & PlaylistScreen)
-        Box(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 8.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(NomaBackground.copy(alpha = 0.85f))
-                .border(1.dp, ArtistPillBorder, CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = NomaOnSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        // Collapsing top bar (consistent with AlbumScreen & PlaylistScreen)
+        CollectionTopBar(
+            title = displayArtistName,
+            collapseFraction = topBarCollapse,
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Bottom floating media player when a track is loaded/playing
         CollectionMiniPlayer(

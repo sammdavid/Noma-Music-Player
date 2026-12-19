@@ -93,6 +93,11 @@ data class UserPlaylist(
     val coverUri: String? = null
 )
 
+data class SongPlayStats(
+    val playCount: Int,
+    val lastPlayedAtMs: Long
+)
+
 /**
  * App-scoped ViewModel that owns the connection to [MusicService] via a [MediaController].
  * All screens observe this ViewModel for playback state.
@@ -117,6 +122,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _recentlyPlayed = MutableStateFlow<List<RecentlyPlayedEntry>>(emptyList())
     val recentlyPlayed: StateFlow<List<RecentlyPlayedEntry>> = _recentlyPlayed.asStateFlow()
+
+    private val _songPlayStats = MutableStateFlow<Map<Long, SongPlayStats>>(emptyMap())
+    val songPlayStats: StateFlow<Map<Long, SongPlayStats>> = _songPlayStats.asStateFlow()
 
     private val _jumpBackInAlbums = MutableStateFlow<List<JumpBackInAlbum>>(emptyList())
     val jumpBackInAlbums: StateFlow<List<JumpBackInAlbum>> = _jumpBackInAlbums.asStateFlow()
@@ -1231,11 +1239,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val collectionName: String?
     )
 
-    private data class SongPlayStats(
-        val playCount: Int,
-        val lastPlayedAtMs: Long
-    )
-
     private val statsLock = Any()
     private var cachedSongStats: MutableMap<Long, SongPlayStats>? = null
     private val historyLock = Any()
@@ -1355,18 +1358,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val allSongs = _songs.value
         val stats = loadSongStats()
         val resolved = resolveRecentlyPlayedList(allSongs, snapshot)
+        _songPlayStats.value = stats
         _recentlyPlayed.value = resolved
         _jumpBackInAlbums.value = computeJumpBackInAlbums(allSongs, resolved, stats)
     }
 
     private suspend fun refreshRecentlyPlayed(allSongs: List<Song>) {
-        val (resolved, albums) = withContext(Dispatchers.Default) {
+        val (resolved, albums, stats) = withContext(Dispatchers.Default) {
             val history = loadSavedHistory()
-            val stats = loadSongStats()
+            val loadedStats = loadSongStats()
             val resolvedList = resolveRecentlyPlayedList(allSongs, history)
-            val jumpBackIn = computeJumpBackInAlbums(allSongs, resolvedList, stats)
-            resolvedList to jumpBackIn
+            val jumpBackIn = computeJumpBackInAlbums(allSongs, resolvedList, loadedStats)
+            Triple(resolvedList, jumpBackIn, loadedStats)
         }
+        _songPlayStats.value = stats
         _recentlyPlayed.value = resolved
         _jumpBackInAlbums.value = albums
     }
@@ -1375,6 +1380,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val history = loadSavedHistory()
         val stats = loadSongStats()
         val resolvedList = resolveRecentlyPlayedList(allSongs, history)
+        _songPlayStats.value = stats
         _recentlyPlayed.value = resolvedList
         _jumpBackInAlbums.value = computeJumpBackInAlbums(allSongs, resolvedList, stats)
     }
