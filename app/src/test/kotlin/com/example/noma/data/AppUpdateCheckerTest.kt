@@ -67,4 +67,30 @@ class AppUpdateCheckerTest {
         """.trimIndent()
         assertNull(AppUpdateChecker.parseLatestReleaseJson(prereleaseJson))
     }
+
+    @Test
+    fun cachedReleaseRoundTripPreservesFields() {
+        val original = AppReleaseInfo(
+            tagName = "v1.2.0",
+            versionName = "1.2.0",
+            title = "Noma v1.2.0",
+            releaseNotes = "- In-app updater\n- Minimalist onboarding",
+            htmlUrl = "https://github.com/sammdavid/Noma-Music-Player/releases/tag/v1.2.0",
+            apkDownloadUrl = "https://github.com/sammdavid/Noma-Music-Player/releases/download/v1.2.0/Noma-v1.2.0.apk",
+            apkSizeBytes = 12_345_678L
+        )
+        val encoded = AppUpdateChecker.serializeCachedRelease(original)
+        val decoded = AppUpdateChecker.deserializeCachedRelease(encoded)
+        assertEquals(original, decoded)
+    }
+
+    @Test
+    fun downloaderSanitizesTagAndCalculatesProgress() {
+        assertEquals("noma-v1.2.0.apk", AppUpdateDownloader.apkFileName("v1.2.0"))
+        assertEquals("noma-v1.2.0_beta.apk", AppUpdateDownloader.apkFileName(" ../v1.2.0/beta "))
+        assertNull(AppUpdateDownloader.calculateProgress(500L, -1L))
+        assertNull(AppUpdateDownloader.calculateProgress(500L, 0L))
+        assertEquals(0.5f, AppUpdateDownloader.calculateProgress(500L, 1000L)!!, 0.0001f)
+        assertEquals(1.0f, AppUpdateDownloader.calculateProgress(1500L, 1000L)!!, 0.0001f)
+    }
 }

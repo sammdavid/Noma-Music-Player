@@ -53,7 +53,7 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 - **Minimalist First-Run Onboarding:** Clean 3-page introduction (**Welcome → App access → Get Started**) with inline permission toggles for Music & Audio and Notifications.
 - **Three Built-In Themes:** **Light** (warm paper), **Dark**, and true **AMOLED** black—switchable live from a unified segmented control on Profile.
 - **PC Connect (Companion Server):** Built-in LAN/USB HTTP & NSD companion server with 6-digit PIN pairing, bearer-token auth, range audio streaming, track uploads, and remote desktop playback handoff.
-- **In-App GitHub Updates:** Built-in release checker with cooldown, skip-version support, and direct APK download from GitHub Releases.
+- **In-App GitHub Updates:** Reminds you on cold launch when a newer GitHub release is available (**Update** / **Remind me later**) and downloads + installs the APK directly inside the app with a live progress bar.
 
 ---
 
