@@ -32,14 +32,14 @@ data class NomaColorPalette(
 )
 
 private val LightNomaPalette = NomaColorPalette(
-    background = Color(0xFFFBF9F9),
-    surface = Color(0xFFFBF9F9),
+    background = Color(0xFFF3F1F0),
+    surface = Color(0xFFF3F1F0),
     surfaceLowest = Color(0xFFFFFFFF),
-    surfaceLow = Color(0xFFF5F3F3),
-    surfaceContainer = Color(0xFFEFEDED),
-    surfaceHigh = Color(0xFFE9E8E7),
-    surfaceHighest = Color(0xFFE3E2E2),
-    cardSurface = Color.White.copy(alpha = 0.90f),
+    surfaceLow = Color(0xFFFAF9F8),
+    surfaceContainer = Color(0xFFEAE8E6),
+    surfaceHigh = Color(0xFFE3E1DE),
+    surfaceHighest = Color(0xFFDBD9D6),
+    cardSurface = Color.White.copy(alpha = 0.96f),
     primary = Color(0xFF5C5C5C),
     primaryContainer = Color(0xFF747474),
     onPrimary = Color(0xFFFFFFFF),

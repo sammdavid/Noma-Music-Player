@@ -394,7 +394,7 @@ fun HomeScreen(
                                         }
                                     },
                                     onClick = { onNavigate(NomaScreen.Album(album.name)) },
-                                    modifier = Modifier.width(142.dp)
+                                    modifier = Modifier.width(120.dp)
                                 )
                             }
                         }

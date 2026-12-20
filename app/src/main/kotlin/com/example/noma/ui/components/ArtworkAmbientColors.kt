@@ -27,16 +27,16 @@ fun rememberDockGlassStyle(): DockGlassStyle {
                 fillBrush = Brush.verticalGradient(
                     listOf(
                         Color(0xFFFFFFFF),
-                        Color(0xFFF1F0F0)
+                        Color(0xFFFAF9F8)
                     )
                 ),
                 borderBrush = Brush.verticalGradient(
                     listOf(
-                        Color(0xFFF0F1F1),
-                        Color(0xFFE4E6E6)
+                        Color(0xFFE7E5E2),
+                        Color(0xFFDDDAD7)
                     )
                 ),
-                activeTabFill = Color(0xFFEBEBEB)
+                activeTabFill = Color(0xFFEFECE9)
             )
             NomaThemeMode.DARK -> DockGlassStyle(
                 fillBrush = Brush.verticalGradient(
@@ -81,13 +81,13 @@ fun rememberHomeCardStyle(): SurfaceCardStyle {
                 fillBrush = Brush.verticalGradient(
                     listOf(
                         Color(0xFFFFFFFF),
-                        Color(0xFFF5F3F3)
+                        Color(0xFFF7F6F5)
                     )
                 ),
                 borderBrush = Brush.verticalGradient(
                     listOf(
-                        Color(0xFFEFEFEF),
-                        Color(0xFFE3E5E5)
+                        Color(0xFFE7E5E2),
+                        Color(0xFFDFDDDA)
                     )
                 )
             )
