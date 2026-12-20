@@ -8,11 +8,13 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -37,8 +39,10 @@ object AppUpdateChecker {
         "https://api.github.com/repos/sammdavid/Noma-Music-Player/releases/latest"
     private const val PREFS_NAME = "noma_app_updates"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
+    private const val KEY_LAST_CHECK_VERSION = "last_check_version"
     private const val KEY_SKIPPED_TAG = "skipped_tag"
-    private const val AUTO_CHECK_COOLDOWN_MS = 12L * 60L * 60L * 1000L
+    private const val KEY_CACHED_RELEASE_JSON = "cached_release_v1"
+    private const val AUTO_CHECK_COOLDOWN_MS = 15L * 60L * 1000L
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -67,6 +71,23 @@ object AppUpdateChecker {
             .apply()
     }
 
+    fun getCachedAvailableUpdate(context: Context): UpdateCheckResult.UpdateAvailable? {
+        val currentVersion = getInstalledVersionName(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CACHED_RELEASE_JSON, null) ?: return null
+        val cached = deserializeCachedRelease(raw) ?: run {
+            prefs.edit().remove(KEY_CACHED_RELEASE_JSON).apply()
+            return null
+        }
+        return if (compareVersions(cached.versionName, currentVersion) > 0) {
+            UpdateCheckResult.UpdateAvailable(currentVersion, cached)
+        } else {
+            prefs.edit().remove(KEY_CACHED_RELEASE_JSON).apply()
+            AppUpdateDownloader.cleanupStaleApks(context)
+            null
+        }
+    }
+
     suspend fun checkForUpdate(
         context: Context,
         respectCooldown: Boolean = true
@@ -76,8 +97,9 @@ object AppUpdateChecker {
         val now = System.currentTimeMillis()
         if (respectCooldown) {
             val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
-            if (now - lastCheck < AUTO_CHECK_COOLDOWN_MS) {
-                return UpdateCheckResult.UpToDate(currentVersion)
+            val lastVersion = prefs.getString(KEY_LAST_CHECK_VERSION, null)
+            if (lastVersion == currentVersion && now - lastCheck < AUTO_CHECK_COOLDOWN_MS) {
+                return getCachedAvailableUpdate(context) ?: UpdateCheckResult.UpToDate(currentVersion)
             }
         }
 
@@ -105,14 +127,20 @@ object AppUpdateChecker {
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 conn.disconnect()
 
-                prefs.edit().putLong(KEY_LAST_CHECK_MS, now).apply()
+                prefs.edit()
+                    .putLong(KEY_LAST_CHECK_MS, now)
+                    .putString(KEY_LAST_CHECK_VERSION, currentVersion)
+                    .apply()
 
                 val release = parseLatestReleaseJson(body)
                     ?: return@withContext UpdateCheckResult.Error("Invalid release response")
 
                 if (compareVersions(release.versionName, currentVersion) > 0) {
+                    prefs.edit().putString(KEY_CACHED_RELEASE_JSON, serializeCachedRelease(release)).apply()
                     UpdateCheckResult.UpdateAvailable(currentVersion, release)
                 } else {
+                    prefs.edit().remove(KEY_CACHED_RELEASE_JSON).apply()
+                    AppUpdateDownloader.cleanupStaleApks(context)
                     UpdateCheckResult.UpToDate(currentVersion)
                 }
             } catch (e: Exception) {
@@ -168,6 +196,44 @@ object AppUpdateChecker {
                 htmlUrl = htmlUrl,
                 apkDownloadUrl = apkUrl,
                 apkSizeBytes = apkSize
+            )
+        }.getOrNull()
+    }
+
+    internal fun serializeCachedRelease(release: AppReleaseInfo): String {
+        return buildJsonObject {
+            put("tagName", release.tagName)
+            put("versionName", release.versionName)
+            put("title", release.title)
+            put("releaseNotes", release.releaseNotes)
+            put("htmlUrl", release.htmlUrl)
+            release.apkDownloadUrl?.let { put("apkDownloadUrl", it) }
+            release.apkSizeBytes?.let { put("apkSizeBytes", it) }
+        }.toString()
+    }
+
+    internal fun deserializeCachedRelease(raw: String): AppReleaseInfo? {
+        return runCatching {
+            val obj = json.parseToJsonElement(raw).jsonObject
+            val tagName = obj["tagName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return null
+            val versionName = obj["versionName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: normalizeVersion(tagName)
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: tagName
+            val releaseNotes = obj["releaseNotes"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val htmlUrl = obj["htmlUrl"]?.jsonPrimitive?.contentOrNull
+                ?: "https://github.com/sammdavid/Noma-Music-Player/releases/latest"
+            val apkDownloadUrl = obj["apkDownloadUrl"]?.jsonPrimitive?.contentOrNull
+            val apkSizeBytes = obj["apkSizeBytes"]?.jsonPrimitive?.longOrNull
+            AppReleaseInfo(
+                tagName = tagName,
+                versionName = versionName,
+                title = title,
+                releaseNotes = releaseNotes,
+                htmlUrl = htmlUrl,
+                apkDownloadUrl = apkDownloadUrl,
+                apkSizeBytes = apkSizeBytes
             )
         }.getOrNull()
     }

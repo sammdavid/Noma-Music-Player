@@ -65,14 +65,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by playerViewModel.themeMode.collectAsStateWithLifecycle()
             val hasCompletedOnboarding by playerViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
-            var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
+            var availableUpdate by remember {
+                mutableStateOf(AppUpdateChecker.getCachedAvailableUpdate(this@MainActivity))
+            }
+            var updateDismissedThisSession by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
-                val result = AppUpdateChecker.checkForUpdate(this@MainActivity, respectCooldown = true)
-                if (result is UpdateCheckResult.UpdateAvailable &&
-                    !AppUpdateChecker.isVersionSkipped(this@MainActivity, result.release.tagName)
-                ) {
-                    availableUpdate = result
+                when (val result = AppUpdateChecker.checkForUpdate(this@MainActivity, respectCooldown = true)) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        if (!updateDismissedThisSession) {
+                            availableUpdate = result
+                        }
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        availableUpdate = null
+                    }
+                    is UpdateCheckResult.Error -> Unit
                 }
             }
 
@@ -108,15 +116,10 @@ class MainActivity : ComponentActivity() {
                                 AppUpdateDialog(
                                     currentVersion = update.currentVersion,
                                     release = update.release,
-                                    onDownload = {
-                                        AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
+                                    onDismiss = {
+                                        updateDismissedThisSession = true
                                         availableUpdate = null
-                                    },
-                                    onSkipVersion = {
-                                        AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
-                                        availableUpdate = null
-                                    },
-                                    onDismiss = { availableUpdate = null }
+                                    }
                                 )
                             }
                         }

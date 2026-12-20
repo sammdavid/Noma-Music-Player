@@ -507,14 +507,6 @@ fun SettingsScreen(
             AppUpdateDialog(
                 currentVersion = update.currentVersion,
                 release = update.release,
-                onDownload = {
-                    AppUpdateChecker.openDownloadOrRelease(context, update.release)
-                    pendingUpdate = null
-                },
-                onSkipVersion = {
-                    AppUpdateChecker.skipVersion(context, update.release.tagName)
-                    pendingUpdate = null
-                },
                 onDismiss = { pendingUpdate = null }
             )
         }

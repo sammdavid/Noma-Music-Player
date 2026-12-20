@@ -27,6 +27,9 @@
     <!-- Optional online discovery & local LAN companion server -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- In-app APK update installation -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:name=".NomaApplication"
         android:allowBackup="true"
@@ -70,6 +73,17 @@
             android:name=".service.CompanionServerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- FileProvider for in-app APK update installation -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 
