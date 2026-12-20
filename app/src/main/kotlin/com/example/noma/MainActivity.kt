@@ -9,6 +9,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,6 +29,7 @@ import com.example.noma.data.AppUpdateChecker
 import com.example.noma.data.UpdateCheckResult
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AppUpdateDialog
+import com.example.noma.ui.onboarding.OnboardingScreen
 import com.example.noma.ui.theme.NomaTheme
 import com.example.noma.ui.theme.ThemeTransitionHost
 
@@ -53,9 +59,12 @@ class MainActivity : ComponentActivity() {
         if (hasPermission(audioPermission)) {
             playerViewModel.loadSongs()
         }
-        requestMissingPermissions()
+        if (playerViewModel.hasCompletedOnboarding.value) {
+            requestMissingPermissions()
+        }
         setContent {
             val themeMode by playerViewModel.themeMode.collectAsStateWithLifecycle()
+            val hasCompletedOnboarding by playerViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
             var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
 
             LaunchedEffect(Unit) {
@@ -76,22 +85,40 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        MainNavigation(playerViewModel = playerViewModel)
+                        AnimatedContent(
+                            targetState = hasCompletedOnboarding,
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(durationMillis = 260)) togetherWith
+                                    fadeOut(animationSpec = tween(durationMillis = 200))
+                            },
+                            label = "RootOnboardingTransition"
+                        ) { completed ->
+                            if (completed) {
+                                MainNavigation(playerViewModel = playerViewModel)
+                            } else {
+                                OnboardingScreen(
+                                    onAudioPermissionGranted = { playerViewModel.loadSongs() },
+                                    onFinish = { playerViewModel.completeOnboarding() }
+                                )
+                            }
+                        }
 
-                        availableUpdate?.let { update ->
-                            AppUpdateDialog(
-                                currentVersion = update.currentVersion,
-                                release = update.release,
-                                onDownload = {
-                                    AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
-                                    availableUpdate = null
-                                },
-                                onSkipVersion = {
-                                    AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
-                                    availableUpdate = null
-                                },
-                                onDismiss = { availableUpdate = null }
-                            )
+                        if (hasCompletedOnboarding) {
+                            availableUpdate?.let { update ->
+                                AppUpdateDialog(
+                                    currentVersion = update.currentVersion,
+                                    release = update.release,
+                                    onDownload = {
+                                        AppUpdateChecker.openDownloadOrRelease(this@MainActivity, update.release)
+                                        availableUpdate = null
+                                    },
+                                    onSkipVersion = {
+                                        AppUpdateChecker.skipVersion(this@MainActivity, update.release.tagName)
+                                        availableUpdate = null
+                                    },
+                                    onDismiss = { availableUpdate = null }
+                                )
+                            }
                         }
                     }
                 }

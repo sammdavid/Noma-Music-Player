@@ -205,6 +205,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _themeMode = MutableStateFlow(readThemeMode().also { applyNomaThemeMode(it) })
     val themeMode: StateFlow<NomaThemeMode> = _themeMode.asStateFlow()
 
+    private val _hasCompletedOnboarding =
+        MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_COMPLETED_V1, false))
+    val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
     private val _profileImageUri = MutableStateFlow<Uri?>(readProfileImageUri())
     val profileImageUri: StateFlow<Uri?> = _profileImageUri.asStateFlow()
 
@@ -235,6 +239,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _themeMode.value = mode
             applyNomaThemeMode(mode)
             prefs.edit().putString(KEY_THEME_MODE_V1, mode.name).apply()
+        }
+    }
+
+    fun completeOnboarding() {
+        if (!_hasCompletedOnboarding.value) {
+            _hasCompletedOnboarding.value = true
+            prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED_V1, true).apply()
         }
     }
 
@@ -1803,6 +1814,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_PROFILE_IMAGE_V1 = "profile_image_v1"
         private const val KEY_USER_NAME_V1 = "user_name_v1"
         private const val KEY_MUSIC_FOLDERS_V1 = "music_folders_v1"
+        private const val KEY_ONBOARDING_COMPLETED_V1 = "onboarding_completed_v1"
     }
 
     private fun Song.toMediaItem(): MediaItem =
