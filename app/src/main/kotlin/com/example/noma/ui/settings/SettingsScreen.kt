@@ -91,6 +91,7 @@ import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
 import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.launch
 
 private val SettingsHorizontalMargin = 20.dp
@@ -558,10 +559,15 @@ private fun ThemeSwatchSelector(
     onSelect: (NomaThemeMode) -> Unit
 ) {
     val swatches = listOf(
-        Triple(NomaThemeMode.LIGHT, "Light", Color(0xFFFBF9F9)),
+        Triple(NomaThemeMode.LIGHT, "Light", Color(0xFFF3F3F6)),
         Triple(NomaThemeMode.DARK, "Dark", Color(0xFF1A1B1E)),
         Triple(NomaThemeMode.AMOLED, "AMOLED", Color(0xFF000000))
     )
+    val swatchBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color.Black.copy(alpha = 0.12f)
+    } else {
+        NomaOutlineVariant.copy(alpha = 0.30f)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -569,11 +575,11 @@ private fun ThemeSwatchSelector(
                 .fillMaxWidth()
                 .height(44.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+                .border(1.dp, swatchBorder, RoundedCornerShape(8.dp))
         ) {
             swatches.forEach { (mode, _, swatchColor) ->
                 val isSelected = selectedMode == mode
-                val dotColor = if (mode == NomaThemeMode.LIGHT) Color(0xFF1A1B1E) else Color(0xFFFFFFFF)
+                val dotColor = if (mode == NomaThemeMode.LIGHT) Color(0xFF111113) else Color(0xFFFFFFFF)
                 Box(
                     modifier = Modifier
                         .weight(1f)

@@ -79,6 +79,7 @@ import com.example.noma.data.RecommendedTrack
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.OnlinePreviewTrackRow
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -86,7 +87,9 @@ import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
+import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -367,12 +370,21 @@ fun SearchPreviewScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = NomaCardSurface,
                             unfocusedContainerColor = NomaCardSurface,
-                            focusedBorderColor = NomaOutlineVariant.copy(alpha = 0.65f),
-                            unfocusedBorderColor = NomaOutlineVariant.copy(alpha = 0.35f)
+                            focusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                NomaOnSurface.copy(alpha = 0.35f)
+                            } else {
+                                NomaOutlineVariant.copy(alpha = 0.65f)
+                            },
+                            unfocusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                Color.Black.copy(alpha = 0.08f)
+                            } else {
+                                NomaOutlineVariant.copy(alpha = 0.35f)
+                            }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = SearchHorizontalMargin)
+                            .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
                     )
 
                     if (trimmedQuery.isNotEmpty()) {
@@ -386,13 +398,22 @@ fun SearchPreviewScreen(
                         ) {
                             OnlineSearchTab.entries.forEach { tab ->
                                 val isSelected = selectedTab == tab
+                                val chipBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                    Color.Black.copy(alpha = 0.08f)
+                                } else {
+                                    NomaOutlineVariant.copy(alpha = 0.35f)
+                                }
                                 Box(
                                     modifier = Modifier
+                                        .then(
+                                            if (!isSelected) Modifier.nomaLightShadow(CircleShape, elevation = 2.dp)
+                                            else Modifier
+                                        )
                                         .clip(CircleShape)
                                         .background(if (isSelected) NomaOnSurface else NomaCardSurface)
                                         .border(
-                                            width = 1.dp,
-                                            color = if (isSelected) Color.Transparent else NomaOutlineVariant.copy(alpha = 0.35f),
+                                            width = if (currentNomaThemeMode == NomaThemeMode.LIGHT) 0.75.dp else 1.dp,
+                                            color = if (isSelected) Color.Transparent else chipBorder,
                                             shape = CircleShape
                                         )
                                         .clickable {
@@ -459,11 +480,17 @@ fun SearchPreviewScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(recentSearches, key = { "recent_$it" }) { recentQuery ->
+                                    val recentBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                        Color.Black.copy(alpha = 0.08f)
+                                    } else {
+                                        NomaOutlineVariant.copy(alpha = 0.35f)
+                                    }
                                     Row(
                                         modifier = Modifier
+                                            .nomaLightShadow(CircleShape, elevation = 2.dp)
                                             .clip(CircleShape)
                                             .background(NomaCardSurface)
-                                            .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), CircleShape)
+                                            .border(0.75.dp, recentBorder, CircleShape)
                                             .clickable {
                                                 query = recentQuery
                                                 immediateTrigger++

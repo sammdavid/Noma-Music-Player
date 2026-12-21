@@ -54,6 +54,7 @@ import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -106,6 +107,7 @@ fun CollectionMiniPlayer(
     onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier,
     visible: Boolean = currentSong != null,
+    forceDarkStyle: Boolean = false,
     onDismiss: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -118,7 +120,29 @@ fun CollectionMiniPlayer(
     val activeDeviceIcon = remember(audioOutput, showDevicesSheet) {
         activeAudioOutputIcon(context)
     }
-    val glassStyle = rememberDockGlassStyle()
+    val themedMiniPlayerStyle = rememberMiniPlayerStyle()
+    val miniPlayerStyle = remember(forceDarkStyle, themedMiniPlayerStyle) {
+        if (forceDarkStyle) {
+            MiniPlayerStyle(
+                fillBrush = Brush.verticalGradient(
+                    listOf(Color(0xFF22242B), Color(0xFF13151A))
+                ),
+                borderBrush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f))
+                ),
+                titleColor = Color(0xFFF5F5F5),
+                subtitleColor = Color(0xFFA8AAB0),
+                iconTint = Color(0xFFF5F5F5),
+                playButtonBg = Color.White,
+                playButtonIconTint = Color(0xFF111113),
+                shadowElevationDp = 10.dp,
+                ambientShadowColor = Color(0x40000000),
+                spotShadowColor = Color(0x33000000)
+            )
+        } else {
+            themedMiniPlayerStyle
+        }
+    }
 
     val shouldShow = visible && currentSong != null
     var rawDragX by remember { mutableFloatStateOf(0f) }
@@ -199,14 +223,14 @@ fun CollectionMiniPlayer(
                     scaleX = 0.35f + 0.65f * progress
                     scaleY = 0.85f + 0.15f * progress
                     alpha = (progress * 1.4f).coerceIn(0f, 1f) * swipeFade
-                    shadowElevation = 24f * progress
+                    shadowElevation = miniPlayerStyle.shadowElevationDp.toPx() * progress
                     shape = MiniPlayerCornerShape
                     clip = true
-                    ambientShadowColor = Color(0x33000000)
-                    spotShadowColor = Color(0x26000000)
+                    ambientShadowColor = miniPlayerStyle.ambientShadowColor
+                    spotShadowColor = miniPlayerStyle.spotShadowColor
                 }
-                .background(glassStyle.fillBrush, MiniPlayerCornerShape)
-                .border(1.dp, glassStyle.borderBrush, MiniPlayerCornerShape)
+                .background(miniPlayerStyle.fillBrush, MiniPlayerCornerShape)
+                .border(0.75.dp, miniPlayerStyle.borderBrush, MiniPlayerCornerShape)
                 .clickable(enabled = shouldShow, onClick = onOpenNowPlaying)
                 .padding(start = 8.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -215,6 +239,7 @@ fun CollectionMiniPlayer(
                 artworkUri = song.albumArtUri,
                 contentDescription = song.displayTitle,
                 iconSize = 18.dp,
+                frameShape = MiniPlayerCornerShape,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(MiniPlayerCornerShape)
@@ -228,7 +253,7 @@ fun CollectionMiniPlayer(
                     text = song.displayTitle,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NomaOnSurface,
+                    color = miniPlayerStyle.titleColor,
                     maxLines = 1,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -237,7 +262,7 @@ fun CollectionMiniPlayer(
                 Text(
                     text = song.artist,
                     fontSize = 11.5.sp,
-                    color = NomaOnSurfaceVariant,
+                    color = miniPlayerStyle.subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -256,7 +281,7 @@ fun CollectionMiniPlayer(
                 Icon(
                     imageVector = activeDeviceIcon,
                     contentDescription = "Audio output devices",
-                    tint = NomaOnSurface,
+                    tint = miniPlayerStyle.iconTint,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -268,14 +293,14 @@ fun CollectionMiniPlayer(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(NomaOnSurface)
+                    .background(miniPlayerStyle.playButtonBg)
                     .clickable(enabled = shouldShow, onClick = onTogglePlayPause),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = NomaOnPrimary,
+                    tint = miniPlayerStyle.playButtonIconTint,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -293,7 +318,7 @@ fun CollectionMiniPlayer(
                 Icon(
                     imageVector = Icons.Default.SkipNext,
                     contentDescription = "Next track",
-                    tint = NomaOnSurface,
+                    tint = miniPlayerStyle.iconTint,
                     modifier = Modifier.size(22.dp)
                 )
             }

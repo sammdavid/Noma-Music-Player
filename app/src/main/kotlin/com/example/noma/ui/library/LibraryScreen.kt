@@ -110,6 +110,7 @@ import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.TrackOptionsBottomSheet
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
@@ -119,11 +120,18 @@ import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaPrimary
 import com.example.noma.ui.theme.NomaSurfaceContainer
 import com.example.noma.ui.theme.NomaSurfaceHigh
+import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaThemeMode
 
 private val HorizontalMargin = 20.dp
 private val HomeCardBackground: Color get() = NomaCardSurface
-private val HomeCardBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
+private val HomeCardBorder: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        NomaOutlineVariant.copy(alpha = 0.35f)
+    }
 
 private data class LibraryPlaylist(
     val id: String,
@@ -567,19 +575,26 @@ fun LibraryScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = HomeCardBackground,
                                 unfocusedContainerColor = HomeCardBackground,
-                                focusedBorderColor = NomaOutlineVariant.copy(alpha = 0.65f),
+                                focusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                    NomaOnSurface.copy(alpha = 0.35f)
+                                } else {
+                                    NomaOutlineVariant.copy(alpha = 0.65f)
+                                },
                                 unfocusedBorderColor = HomeCardBorder
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
                         )
 
                         // Quick entry to Queue Maker
                         Box(
                             modifier = Modifier
                                 .size(52.dp)
+                                .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(HomeCardBackground)
-                                .border(1.dp, HomeCardBorder, RoundedCornerShape(16.dp))
+                                .border(0.75.dp, HomeCardBorder, RoundedCornerShape(16.dp))
                                 .clickable { onNavigate(NomaScreen.QueueMaker(startInBuilder = true)) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1259,10 +1274,20 @@ fun LibraryScreen(
         }
 
         selectedTrackForOptions?.let { targetSong ->
+            val isTargetFavorite = targetSong.id in favoriteSongIds
             TrackOptionsBottomSheet(
                 song = targetSong,
                 userPlaylists = userPlaylists,
+                isFavorite = isTargetFavorite,
                 onDismiss = { selectedTrackForOptions = null },
+                onToggleFavorite = {
+                    playerViewModel?.toggleFavorite(targetSong.id)
+                    Toast.makeText(
+                        context,
+                        if (isTargetFavorite) "Removed from Favorites" else "Added to Favorites",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onPlayNext = {
                     playerViewModel?.playNext(targetSong)
                     Toast.makeText(context, "Playing next: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
@@ -1846,6 +1871,12 @@ private fun MorphingSleeveSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
+                            .nomaLightShadow(
+                                shape = avatarShape,
+                                elevation = 4.dp,
+                                ambientAlpha = 0.09f,
+                                spotAlpha = 0.07f
+                            )
                             .clip(avatarShape)
                     ) {
                         TrackArtwork(
@@ -1853,6 +1884,7 @@ private fun MorphingSleeveSection(
                             remoteImageUrl = item.remoteImageUrl,
                             contentDescription = item.title,
                             iconSize = 36.dp,
+                            frameShape = avatarShape,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1902,6 +1934,12 @@ private fun SleeveGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .nomaLightShadow(
+                    shape = avatarShape,
+                    elevation = 4.dp,
+                    ambientAlpha = 0.09f,
+                    spotAlpha = 0.07f
+                )
                 .clip(avatarShape)
         ) {
             TrackArtwork(
@@ -1909,6 +1947,7 @@ private fun SleeveGridCard(
                 remoteImageUrl = remoteImageUrl,
                 contentDescription = title,
                 iconSize = 40.dp,
+                frameShape = avatarShape,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1947,9 +1986,10 @@ private fun FeaturedArtistCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HomeCardBackground)
-            .border(1.dp, HomeCardBorder, RoundedCornerShape(16.dp))
+            .border(0.75.dp, HomeCardBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2010,9 +2050,10 @@ private fun GenreMatrixCard(
         modifier = Modifier
             .width(164.dp)
             .height(92.dp)
+            .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HomeCardBackground)
-            .border(1.dp, HomeCardBorder, RoundedCornerShape(16.dp))
+            .border(0.75.dp, HomeCardBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         // Angled artwork peeking from bottom-right

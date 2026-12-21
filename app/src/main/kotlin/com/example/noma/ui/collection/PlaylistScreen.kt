@@ -83,9 +83,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -93,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -110,6 +113,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.noma.NomaScreen
 import com.example.noma.data.DiscoveryRepository
 import com.example.noma.data.RecommendedTrack
@@ -120,10 +124,19 @@ import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.AnimatedEqualizerBars
+import com.example.noma.ui.components.CollectionAmbientBackdrop
+import com.example.noma.ui.components.CollectionAmbientCardBorder
+import com.example.noma.ui.components.CollectionAmbientCardFill
+import com.example.noma.ui.components.CollectionAmbientDivider
+import com.example.noma.ui.components.CollectionAmbientMuted
+import com.example.noma.ui.components.CollectionAmbientOnSurface
+import com.example.noma.ui.components.CollectionAmbientOnSurfaceVariant
+import com.example.noma.ui.components.CollectionAmbientSolidButton
 import com.example.noma.ui.components.CollectionMiniPlayer
 import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.TrackOptionsBottomSheet
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
@@ -134,6 +147,8 @@ import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutline
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
+import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -141,7 +156,12 @@ import kotlin.math.roundToInt
 
 private val PlaylistHorizontalMargin = 20.dp
 private val PlaylistPillBackground: Color get() = NomaCardSurface
-private val PlaylistPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
+private val PlaylistPillBorder: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        NomaOutlineVariant.copy(alpha = 0.35f)
+    }
 private val DestructiveRed = Color(0xFFE53935)
 
 @Composable
@@ -269,55 +289,49 @@ fun PlaylistScreen(
     val listState = rememberLazyListState()
     val topBarCollapse by rememberCollectionCollapseFraction(listState)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NomaBackground)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Continuous full-screen subtle blurred-artwork ambient backdrop (matching NowPlayingScreen)
+        CollectionAmbientBackdrop(artworkModel = coverArtworkUri)
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = navBarBottom + if (currentSong != null) 88.dp else 32.dp)
         ) {
-            // Full-width hero artwork dissolving smoothly into solid NomaBackground (locked — edit via 3-dot menu)
+            // Full-bleed 1:1 cover dissolving seamlessly into the continuous ambient backdrop
             item(key = "hero") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Black,
+                                        0.50f to Color.Black,
+                                        0.76f to Color.Black.copy(alpha = 0.45f),
+                                        0.92f to Color.Black.copy(alpha = 0.10f),
+                                        1.00f to Color.Transparent
+                                    )
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.00f to Color.Black,
-                                            0.56f to Color.Black,
-                                            0.76f to Color.Black.copy(alpha = 0.55f),
-                                            0.90f to Color.Black.copy(alpha = 0.16f),
-                                            0.98f to Color.Transparent,
-                                            1.00f to Color.Transparent
-                                        )
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
-                    ) {
-                        TrackArtwork(
-                            artworkUri = coverArtworkUri,
-                            contentDescription = playlistTitle,
-                            iconSize = 64.dp,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    TrackArtwork(
+                        artworkUri = coverArtworkUri,
+                        contentDescription = playlistTitle,
+                        iconSize = 64.dp,
+                        showLightFrame = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
-            // Title, metadata and actions (locked — rename via 3-dot menu)
+            // Title, metadata and actions floating seamlessly over the continuous ambient backdrop
             item(key = "header") {
                 Column(
                     modifier = Modifier
@@ -328,7 +342,7 @@ fun PlaylistScreen(
                         text = if (isEditable) "Playlist" else "Smart Playlist",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NomaOnSurfaceVariant
+                        color = CollectionAmbientOnSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -336,7 +350,7 @@ fun PlaylistScreen(
                         fontSize = 26.sp,
                         lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NomaOnSurface,
+                        color = CollectionAmbientOnSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
@@ -345,12 +359,12 @@ fun PlaylistScreen(
                     Text(
                         text = "${playlistSongs.size} ${if (playlistSongs.size == 1) "track" else "tracks"}  ·  $durationLabel",
                         fontSize = 12.sp,
-                        color = NomaOnSurfaceVariant
+                        color = CollectionAmbientOnSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Play, Shuffle & Add-to-Playlist buttons (matching AlbumScreen)
+                    // Play & Shuffle pills matching AlbumScreen
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -362,7 +376,7 @@ fun PlaylistScreen(
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(CircleShape)
-                                .background(NomaOnSurface)
+                                .background(Color.White)
                                 .clickable(enabled = playlistSongs.isNotEmpty()) {
                                     if (isPlaylistActive) {
                                         playerViewModel?.togglePlayPause()
@@ -382,7 +396,7 @@ fun PlaylistScreen(
                             Icon(
                                 imageVector = if (isPlaylistPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = null,
-                                tint = NomaOnPrimary,
+                                tint = Color(0xFF111113),
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -390,18 +404,17 @@ fun PlaylistScreen(
                                 text = if (isPlaylistPlaying) "Pause" else "Play",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NomaOnPrimary
+                                color = Color(0xFF111113)
                             )
                         }
 
-                        // Shuffle: immediately creates a shuffled queue and plays it
+                        // Shuffle (solid dark charcoal pill)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(CircleShape)
-                                .background(PlaylistPillBackground)
-                                .border(1.dp, PlaylistPillBorder, CircleShape)
+                                .background(CollectionAmbientSolidButton)
                                 .clickable(enabled = playlistSongs.isNotEmpty()) {
                                     playerViewModel?.playQueue(
                                         playlistSongs.shuffled(),
@@ -417,7 +430,7 @@ fun PlaylistScreen(
                             Icon(
                                 imageVector = Icons.Default.Shuffle,
                                 contentDescription = null,
-                                tint = NomaOnSurface,
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -425,7 +438,7 @@ fun PlaylistScreen(
                                 text = "Shuffle",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NomaOnSurface
+                                color = Color.White
                             )
                         }
                     }
@@ -440,7 +453,7 @@ fun PlaylistScreen(
                     Text(
                         text = "No tracks in this playlist yet",
                         fontSize = 13.sp,
-                        color = NomaOnSurfaceVariant,
+                        color = CollectionAmbientOnSurfaceVariant,
                         modifier = Modifier.padding(horizontal = PlaylistHorizontalMargin, vertical = 16.dp)
                     )
                 }
@@ -480,22 +493,15 @@ fun PlaylistScreen(
                 }
             }
 
-            // ── "You might like these" (Single Cohesive Card matching Home) ─
+            // ── "You might like these" (Unboxed, aligned with tracklist above, consistent across all themes) ─
             if (playlistSongs.isNotEmpty()) {
-                item(key = "recs_card") {
-                    val recCardStyle = rememberHomeCardStyle()
-                    Spacer(modifier = Modifier.height(26.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(recCardStyle.fillBrush)
-                            .border(1.dp, recCardStyle.borderBrush, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 16.dp)
-                    ) {
+                item(key = "recs_section") {
+                    Spacer(modifier = Modifier.height(28.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = PlaylistHorizontalMargin),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -504,12 +510,12 @@ fun PlaylistScreen(
                                     text = "You might like these",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NomaOnSurface
+                                    color = CollectionAmbientOnSurface
                                 )
                                 Text(
                                     text = "Based on this playlist",
                                     fontSize = 11.5.sp,
-                                    color = NomaOnSurfaceVariant
+                                    color = CollectionAmbientOnSurfaceVariant
                                 )
                             }
                             Box(
@@ -521,7 +527,7 @@ fun PlaylistScreen(
                             ) {
                                 if (isLoadingRecs) {
                                     CircularProgressIndicator(
-                                        color = NomaOnSurfaceVariant,
+                                        color = CollectionAmbientOnSurfaceVariant,
                                         strokeWidth = 1.8.dp,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -529,33 +535,33 @@ fun PlaylistScreen(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Refresh recommendations",
-                                        tint = NomaOnSurfaceVariant,
+                                        tint = CollectionAmbientOnSurfaceVariant,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         when {
                             isLoadingRecs && recommendations.isEmpty() -> {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
+                                        .padding(horizontal = PlaylistHorizontalMargin, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     CircularProgressIndicator(
-                                        color = NomaOnSurface,
+                                        color = CollectionAmbientOnSurface,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "Finding new tracks...",
                                         fontSize = 12.5.sp,
-                                        color = NomaOnSurfaceVariant
+                                        color = CollectionAmbientOnSurfaceVariant
                                     )
                                 }
                             }
@@ -563,14 +569,15 @@ fun PlaylistScreen(
                                 Text(
                                     text = "Connect to the internet to discover new tracks",
                                     fontSize = 12.5.sp,
-                                    color = NomaOnSurfaceVariant,
-                                    modifier = Modifier.padding(vertical = 8.dp)
+                                    color = CollectionAmbientOnSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = PlaylistHorizontalMargin, vertical = 8.dp)
                                 )
                             }
                             else -> {
                                 recommendations.forEachIndexed { idx, rec ->
                                     val isPreviewing = previewTrackId == rec.id
                                     RecommendedTrackRow(
+                                        index = idx,
                                         track = rec,
                                         isPreviewing = isPreviewing,
                                         showDivider = idx < recommendations.lastIndex,
@@ -591,11 +598,13 @@ fun PlaylistScreen(
             }
         }
 
-        // Collapsing top bar with back button, scrolled title, and playlist options menu
+        // Floating top bar pills (no collapsed scroll header bar)
         CollectionTopBar(
             title = playlistTitle,
             collapseFraction = topBarCollapse,
             onBack = onBack,
+            alwaysDark = true,
+            showCollapsedHeader = false,
             modifier = Modifier.align(Alignment.TopCenter),
             trailingContent = { pillAlpha ->
                 Box(
@@ -609,10 +618,10 @@ fun PlaylistScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(NomaBackground.copy(alpha = 0.85f * pillAlpha))
+                            .background(Color(0x78000000).copy(alpha = 0.48f * pillAlpha))
                             .border(
-                                width = 1.dp,
-                                color = PlaylistPillBorder.copy(alpha = PlaylistPillBorder.alpha * pillAlpha),
+                                width = 0.75.dp,
+                                color = Color.White.copy(alpha = 0.18f * pillAlpha),
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -620,7 +629,7 @@ fun PlaylistScreen(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Playlist options",
-                            tint = NomaOnSurface,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -739,7 +748,7 @@ fun PlaylistScreen(
             }
         )
 
-        // Bottom floating media player when a track is loaded/playing
+        // Bottom floating media player when a track is loaded/playing (dark smoked glass over ambient)
         CollectionMiniPlayer(
             currentSong = currentSong,
             isPlaying = isPlaying,
@@ -748,6 +757,7 @@ fun PlaylistScreen(
             onSkipNext = { playerViewModel?.skipNext() },
             onOpenNowPlaying = onOpenNowPlaying,
             visible = currentSong != null && !isMiniPlayerDismissed,
+            forceDarkStyle = true,
             onDismiss = { playerViewModel?.dismissMiniPlayer() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1003,14 +1013,24 @@ fun PlaylistScreen(
             }
         }
 
-        // Long-press Song Options Bottom Sheet (Play Next, Add to Queue, Add to Playlist, Album/Artist, Details & Metadata, Share, Remove)
+        // Long-press / 3-dot Song Options Bottom Sheet (Unified across Playlist, Album, Library & Now Playing)
         longPressedSong?.let { targetSong ->
+            val isTargetFavorite = targetSong.id in favoriteSongIds
             TrackOptionsBottomSheet(
                 song = targetSong,
                 userPlaylists = userPlaylists,
                 currentPlaylistId = userPlaylist?.id,
                 canRemoveFromPlaylist = userPlaylist != null,
+                isFavorite = isTargetFavorite,
                 onDismiss = { longPressedSong = null },
+                onToggleFavorite = {
+                    playerViewModel?.toggleFavorite(targetSong.id)
+                    Toast.makeText(
+                        context,
+                        if (isTargetFavorite) "Removed from Favorites" else "Added to Favorites",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onPlayNext = {
                     playerViewModel?.playNext(targetSong)
                     Toast.makeText(context, "Playing next: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
@@ -1431,13 +1451,9 @@ private fun PlaylistTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(14.dp))
                 .then(
                     if (isCurrent) {
-                        Modifier
-                            .background(NomaCardSurface)
-                            .border(1.dp, PlaylistPillBorder, RoundedCornerShape(14.dp))
+                        Modifier.background(CollectionAmbientCardFill)
                     } else {
                         Modifier
                     }
@@ -1446,7 +1462,7 @@ private fun PlaylistTrackRow(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = PlaylistHorizontalMargin, end = 14.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -1454,13 +1470,13 @@ private fun PlaylistTrackRow(
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (isCurrent) {
-                    AnimatedEqualizerBars(isPlaying = isPlaying)
+                    AnimatedEqualizerBars(isPlaying = isPlaying, color = Color.White)
                 } else {
                     Text(
                         text = "${index + 1}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NomaOutline
+                        color = CollectionAmbientMuted
                     )
                 }
             }
@@ -1474,6 +1490,7 @@ private fun PlaylistTrackRow(
                     artworkUri = song.albumArtUri,
                     contentDescription = song.displayTitle,
                     iconSize = 16.dp,
+                    showLightFrame = false,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1483,14 +1500,14 @@ private fun PlaylistTrackRow(
                     text = song.displayTitle,
                     fontSize = 13.5.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    color = NomaOnSurface,
+                    color = CollectionAmbientOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = song.artist,
                     fontSize = 11.5.sp,
-                    color = NomaOnSurfaceVariant,
+                    color = CollectionAmbientOnSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1506,7 +1523,7 @@ private fun PlaylistTrackRow(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "Track options",
-                    tint = NomaOnSurfaceVariant,
+                    tint = CollectionAmbientOnSurfaceVariant,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1517,7 +1534,7 @@ private fun PlaylistTrackRow(
                     .fillMaxWidth()
                     .padding(horizontal = PlaylistHorizontalMargin)
                     .height(0.6.dp)
-                    .background(NomaOutlineVariant.copy(alpha = 0.28f))
+                    .background(CollectionAmbientDivider)
             )
         }
     }
@@ -1525,26 +1542,45 @@ private fun PlaylistTrackRow(
 
 @Composable
 private fun RecommendedTrackRow(
+    index: Int,
     track: RecommendedTrack,
     isPreviewing: Boolean,
     showDivider: Boolean,
     onPreviewClick: () -> Unit,
     onAcquire: () -> Unit
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (isPreviewing) Modifier.background(CollectionAmbientCardFill) else Modifier
+                )
                 .clickable(onClick = onPreviewClick)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = PlaylistHorizontalMargin, end = 14.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
+                modifier = Modifier.width(24.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (isPreviewing) {
+                    AnimatedEqualizerBars(isPlaying = true, color = Color.White)
+                } else {
+                    Text(
+                        text = "${index + 1}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CollectionAmbientMuted
+                    )
+                }
+            }
+            Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (track.coverUrl != null) {
@@ -1558,79 +1594,114 @@ private fun RecommendedTrackRow(
                     TrackArtwork(
                         artworkUri = null,
                         contentDescription = track.title,
-                        iconSize = 20.dp,
+                        iconSize = 16.dp,
+                        showLightFrame = false,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                if (isPreviewing) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.48f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedEqualizerBars(isPlaying = true, color = Color.White)
-                    }
-                }
             }
+
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
                     fontSize = 13.5.sp,
                     fontWeight = if (isPreviewing) FontWeight.Bold else FontWeight.SemiBold,
-                    color = NomaOnSurface,
+                    color = CollectionAmbientOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = track.artist,
-                    fontSize = 12.sp,
-                    color = NomaOnSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    color = CollectionAmbientOnSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            if (track.previewUrl != null) {
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Box(contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(if (isPreviewing) NomaOnSurface else Color.Transparent)
-                        .clickable(onClick = onPreviewClick),
+                        .clickable { showMenu = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isPreviewing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPreviewing) "Stop preview" else "Play 30s preview",
-                        tint = if (isPreviewing) NomaOnPrimary else NomaOnSurfaceVariant,
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Recommended track options",
+                        tint = CollectionAmbientOnSurfaceVariant,
                         modifier = Modifier.size(19.dp)
                     )
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onAcquire),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Download,
-                    contentDescription = "Acquire this track",
-                    tint = NomaOnSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
-                )
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = Color(0xFF1A1B1F),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.75.dp, CollectionAmbientCardBorder)
+                ) {
+                    if (track.previewUrl != null) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isPreviewing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    tint = CollectionAmbientOnSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = if (isPreviewing) "Stop preview" else "Play preview",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CollectionAmbientOnSurface
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onPreviewClick()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Download,
+                                contentDescription = null,
+                                tint = CollectionAmbientOnSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "Acquire",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CollectionAmbientOnSurface
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onAcquire()
+                        }
+                    )
+                }
             }
         }
         if (showDivider) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = PlaylistHorizontalMargin)
                     .height(0.6.dp)
-                    .background(NomaOutlineVariant.copy(alpha = 0.22f))
+                    .background(CollectionAmbientDivider)
             )
         }
     }

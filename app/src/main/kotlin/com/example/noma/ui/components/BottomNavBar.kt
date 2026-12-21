@@ -92,6 +92,7 @@ fun NomaBottomBar(
         activeAudioOutputIcon(context)
     }
     val glassStyle = rememberDockGlassStyle()
+    val miniPlayerStyle = rememberMiniPlayerStyle()
 
     // 0f = normal stacked state (Media Player above full-width Navbar)
     // 1f = scrolled-down merged state (Media Player glides down into middle of split Navbar)
@@ -173,6 +174,7 @@ fun NomaBottomBar(
                     label = "Search",
                     selected = currentScreen is NomaScreen.Search,
                     activeTabFill = glassStyle.activeTabFill,
+                    activeTabIconTint = glassStyle.activeTabIconTint,
                     enabled = !shouldMerge,
                     width = unifiedTabWidth,
                     onClick = { onNavigate(NomaScreen.Search) }
@@ -195,6 +197,7 @@ fun NomaBottomBar(
                     label = "Library",
                     selected = currentScreen is NomaScreen.Library,
                     activeTabFill = glassStyle.activeTabFill,
+                    activeTabIconTint = glassStyle.activeTabIconTint,
                     enabled = !shouldMerge,
                     width = unifiedTabWidth,
                     onClick = { onNavigate(NomaScreen.Library) }
@@ -257,7 +260,7 @@ fun NomaBottomBar(
                         translationY = stackedOffsetY * (1f - t) + hideSlidePx
                         alpha = miniAlpha
                     }
-                    .dockSurface(glassStyle, DockCornerShape)
+                    .miniPlayerSurface(miniPlayerStyle, DockCornerShape)
                     .clickable(enabled = miniPlayerVisible, onClick = onExpandPlayer)
                     .padding(start = 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -266,6 +269,7 @@ fun NomaBottomBar(
                     artworkUri = activeSong.albumArtUri,
                     contentDescription = activeSong.displayTitle,
                     iconSize = 18.dp,
+                    frameShape = DockCornerShape,
                     modifier = Modifier
                         .size(artworkSize)
                         .clip(DockCornerShape)
@@ -279,7 +283,7 @@ fun NomaBottomBar(
                         text = activeSong.displayTitle,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = NomaOnSurface,
+                        color = miniPlayerStyle.titleColor,
                         maxLines = 1,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -288,7 +292,7 @@ fun NomaBottomBar(
                     Text(
                         text = activeSong.artist,
                         fontSize = 11.5.sp,
-                        color = NomaOnSurfaceVariant,
+                        color = miniPlayerStyle.subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -314,7 +318,7 @@ fun NomaBottomBar(
                         Icon(
                             imageVector = activeDeviceIcon,
                             contentDescription = "Audio output devices",
-                            tint = NomaOnSurface,
+                            tint = miniPlayerStyle.iconTint,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -332,13 +336,13 @@ fun NomaBottomBar(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(NomaOnSurface),
+                            .background(miniPlayerStyle.playButtonBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = NomaOnPrimary,
+                            tint = miniPlayerStyle.playButtonIconTint,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -362,7 +366,7 @@ fun NomaBottomBar(
                         Icon(
                             imageVector = Icons.Default.SkipNext,
                             contentDescription = "Next track",
-                            tint = NomaOnSurface,
+                            tint = miniPlayerStyle.iconTint,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -386,14 +390,30 @@ private fun Modifier.dockSurface(
 ): Modifier =
     this
         .graphicsLayer {
-            shadowElevation = 24f
+            shadowElevation = glassStyle.shadowElevationDp.toPx()
             this.shape = shape
             clip = true
-            ambientShadowColor = Color(0x33000000)
-            spotShadowColor = Color(0x26000000)
+            ambientShadowColor = glassStyle.ambientShadowColor
+            spotShadowColor = glassStyle.spotShadowColor
         }
         .background(glassStyle.fillBrush, shape)
-        .border(1.dp, glassStyle.borderBrush, shape)
+        .border(0.75.dp, glassStyle.borderBrush, shape)
+
+@Composable
+private fun Modifier.miniPlayerSurface(
+    miniPlayerStyle: MiniPlayerStyle,
+    shape: Shape = DockCornerShape
+): Modifier =
+    this
+        .graphicsLayer {
+            shadowElevation = miniPlayerStyle.shadowElevationDp.toPx()
+            this.shape = shape
+            clip = true
+            ambientShadowColor = miniPlayerStyle.ambientShadowColor
+            spotShadowColor = miniPlayerStyle.spotShadowColor
+        }
+        .background(miniPlayerStyle.fillBrush, shape)
+        .border(0.75.dp, miniPlayerStyle.borderBrush, shape)
 
 @Composable
 private fun MorphEdgeButton(
@@ -449,7 +469,7 @@ private fun MorphEdgeButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
+                tint = if (selected) glassStyle.activeTabIconTint else NomaOnSurfaceVariant,
                 modifier = Modifier
                     .size(21.dp)
                     .graphicsLayer { alpha = iconAlpha }
@@ -464,6 +484,7 @@ private fun NavIconItem(
     label: String,
     selected: Boolean,
     activeTabFill: Color,
+    activeTabIconTint: Color,
     width: Dp,
     onClick: () -> Unit,
     enabled: Boolean = true
@@ -486,7 +507,7 @@ private fun NavIconItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) NomaOnSurface else NomaOnSurfaceVariant,
+            tint = if (selected) activeTabIconTint else NomaOnSurfaceVariant,
             modifier = Modifier.size(21.dp)
         )
     }

@@ -85,27 +85,38 @@ import com.example.noma.data.splitArtistNames
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
+import com.example.noma.ui.components.CollectionAmbientBackdrop
+import com.example.noma.ui.components.CollectionAmbientCardBorder
+import com.example.noma.ui.components.CollectionAmbientCardFill
+import com.example.noma.ui.components.CollectionAmbientDivider
+import com.example.noma.ui.components.CollectionAmbientOnSurface
+import com.example.noma.ui.components.CollectionAmbientOnSurfaceVariant
+import com.example.noma.ui.components.CollectionAmbientSolidButton
 import com.example.noma.ui.components.CollectionMiniPlayer
 import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.TrackArtwork
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.components.rememberHomeCardStyle
 import com.example.noma.ui.theme.NomaBackground
-import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
-import com.example.noma.ui.theme.NomaOnSurface
-import com.example.noma.ui.theme.NomaOnSurfaceVariant
-import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
+import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+private val NomaOnSurface: Color get() = CollectionAmbientOnSurface
+private val NomaOnSurfaceVariant: Color get() = CollectionAmbientOnSurfaceVariant
+private val NomaCardSurface: Color get() = CollectionAmbientCardFill
+private val NomaOutlineVariant: Color get() = Color.White.copy(alpha = 0.28f)
+
 private val ArtistHorizontalMargin = 20.dp
-private val ArtistPillBackground: Color get() = NomaCardSurface
-private val ArtistPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
+private val ArtistPillBackground: Color get() = CollectionAmbientCardFill
+private val ArtistPillBorder: Color get() = CollectionAmbientCardBorder
 
 private data class ArtistRelease(
     val title: String,
@@ -373,11 +384,10 @@ fun ArtistScreen(
     var showAllDiscography by remember(artistName, deezerArtistId) { mutableStateOf(false) }
     var showAllTracks by remember(artistName, deezerArtistId) { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NomaBackground)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Continuous full-screen subtle blurred-artwork ambient backdrop (matching Album, Playlist & NowPlaying)
+        CollectionAmbientBackdrop(artworkModel = artistPortraitUrl ?: heroArtworkUri)
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -398,10 +408,9 @@ fun ArtistScreen(
                                 brush = Brush.verticalGradient(
                                     colorStops = arrayOf(
                                         0.00f to Color.Black,
-                                        0.56f to Color.Black,
-                                        0.76f to Color.Black.copy(alpha = 0.55f),
-                                        0.90f to Color.Black.copy(alpha = 0.16f),
-                                        0.98f to Color.Transparent,
+                                        0.50f to Color.Black,
+                                        0.76f to Color.Black.copy(alpha = 0.45f),
+                                        0.92f to Color.Black.copy(alpha = 0.10f),
                                         1.00f to Color.Transparent
                                     )
                                 ),
@@ -414,6 +423,7 @@ fun ArtistScreen(
                         remoteImageUrl = artistPortraitUrl,
                         contentDescription = artistName,
                         iconSize = 64.dp,
+                        showLightFrame = false,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -494,7 +504,7 @@ fun ArtistScreen(
                                         .weight(1f)
                                         .height(48.dp)
                                         .clip(CircleShape)
-                                        .background(NomaOnSurface)
+                                        .background(Color.White)
                                         .clickable(enabled = allArtistSongs.isNotEmpty()) {
                                             if (isArtistActive) {
                                                 playerViewModel?.togglePlayPause()
@@ -514,7 +524,7 @@ fun ArtistScreen(
                                     Icon(
                                         imageVector = if (isArtistPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         contentDescription = null,
-                                        tint = NomaOnPrimary,
+                                        tint = Color(0xFF111113),
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -522,7 +532,7 @@ fun ArtistScreen(
                                         text = if (isArtistPlaying) "Pause" else "Play",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = NomaOnPrimary
+                                        color = Color(0xFF111113)
                                     )
                                 }
 
@@ -532,11 +542,13 @@ fun ArtistScreen(
                                         .weight(1f)
                                         .height(48.dp)
                                         .clip(CircleShape)
-                                        .background(ArtistPillBackground)
-                                        .border(
-                                            width = if (isArtistShuffled) 1.5.dp else 1.dp,
-                                            color = if (isArtistShuffled) NomaOnSurface else ArtistPillBorder,
-                                            shape = CircleShape
+                                        .background(CollectionAmbientSolidButton)
+                                        .then(
+                                            if (isArtistShuffled) {
+                                                Modifier.border(1.5.dp, Color.White, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
                                         )
                                         .clickable(enabled = allArtistSongs.isNotEmpty()) {
                                             if (isArtistActive) {
@@ -557,7 +569,7 @@ fun ArtistScreen(
                                     Icon(
                                         imageVector = if (isArtistShuffled) Icons.Default.ShuffleOn else Icons.Default.Shuffle,
                                         contentDescription = null,
-                                        tint = NomaOnSurface,
+                                        tint = Color.White,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -565,7 +577,7 @@ fun ArtistScreen(
                                         text = "Shuffle",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = NomaOnSurface
+                                        color = Color.White
                                     )
                                 }
                             }
@@ -636,6 +648,13 @@ fun ArtistScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (isThisSongPlaying) {
+                                    Modifier.background(CollectionAmbientCardFill)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .clickable {
                                 playerViewModel?.playQueue(
                                     allArtistSongs,
@@ -645,7 +664,7 @@ fun ArtistScreen(
                                     enableShuffle = false
                                 )
                             }
-                            .padding(horizontal = ArtistHorizontalMargin, vertical = 7.dp),
+                            .padding(horizontal = ArtistHorizontalMargin, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TrackArtwork(
@@ -916,15 +935,17 @@ fun ArtistScreen(
             }
         }
 
-        // Collapsing top bar (consistent with AlbumScreen & PlaylistScreen)
+        // Floating back pill (no collapsed scroll header bar)
         CollectionTopBar(
             title = displayArtistName,
             collapseFraction = topBarCollapse,
             onBack = onBack,
+            alwaysDark = true,
+            showCollapsedHeader = false,
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        // Bottom floating media player when a track is loaded/playing
+        // Bottom floating media player when a track is loaded/playing (dark smoked glass over ambient)
         CollectionMiniPlayer(
             currentSong = currentSong,
             isPlaying = isPlaying,
@@ -933,6 +954,7 @@ fun ArtistScreen(
             onSkipNext = { playerViewModel?.skipNext() },
             onOpenNowPlaying = onOpenNowPlaying,
             visible = currentSong != null && !isMiniPlayerDismissed,
+            forceDarkStyle = true,
             onDismiss = { playerViewModel?.dismissMiniPlayer() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1052,8 +1074,8 @@ private fun DiscographyReleaseCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(cardStyle.fillBrush)
-            .border(1.dp, cardStyle.borderBrush, RoundedCornerShape(18.dp))
+            .background(CollectionAmbientCardFill)
+            .border(0.75.dp, CollectionAmbientCardBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenRelease)
     ) {
         // ── Cover Art Highlight (matching Home's Currently Playing card) ─────
@@ -1292,19 +1314,15 @@ private fun FeaturedAppearanceRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(14.dp))
                 .then(
                     if (isCurrent) {
-                        Modifier
-                            .background(NomaCardSurface)
-                            .border(1.dp, ArtistPillBorder, RoundedCornerShape(14.dp))
+                        Modifier.background(CollectionAmbientCardFill)
                     } else {
                         Modifier
                     }
                 )
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = ArtistHorizontalMargin, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(

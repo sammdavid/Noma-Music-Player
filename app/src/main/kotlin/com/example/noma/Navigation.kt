@@ -521,6 +521,10 @@ fun MainNavigation(
                 onOpenQueue = {
                     isNowPlayingOpen = false
                     navigateTo(NomaScreen.QueueMaker(startInBuilder = false))
+                },
+                onNavigate = { target ->
+                    isNowPlayingOpen = false
+                    navigateTo(target)
                 }
             )
         }

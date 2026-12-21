@@ -57,6 +57,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -76,12 +77,16 @@ import com.example.noma.data.Song
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedEntry
 import com.example.noma.player.SongPlayStats
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.theme.NomaBackground
+import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaSurfaceContainer
+import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaThemeMode
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -773,6 +778,7 @@ private fun WeeklyListeningSection(
             ) {
                 if (selectedDay != null) {
                     val dayCount = weeklyDays.size.coerceAtLeast(1)
+                    val isLight = currentNomaThemeMode == NomaThemeMode.LIGHT
                     Box(
                         modifier = Modifier
                             .layout { measurable, constraints ->
@@ -789,11 +795,12 @@ private fun WeeklyListeningSection(
                                     placeable.placeRelative(x, 0)
                                 }
                             }
+                            .nomaLightShadow(RoundedCornerShape(6.dp), elevation = 2.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(NomaSurfaceContainer)
+                            .background(if (isLight) NomaCardSurface else NomaSurfaceContainer)
                             .border(
-                                1.dp,
-                                NomaOutlineVariant.copy(alpha = 0.25f),
+                                if (isLight) 0.75.dp else 1.dp,
+                                if (isLight) Color.Black.copy(alpha = 0.08f) else NomaOutlineVariant.copy(alpha = 0.25f),
                                 RoundedCornerShape(6.dp)
                             )
                             .padding(horizontal = 8.dp, vertical = 4.dp),

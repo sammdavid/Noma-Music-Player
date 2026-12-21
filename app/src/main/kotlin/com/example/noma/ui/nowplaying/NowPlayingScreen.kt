@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.noma.NomaScreen
 import com.example.noma.audio.eq.EqualizerState
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
@@ -124,7 +125,8 @@ private val FluidEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 fun NowPlayingScreen(
     onBack: () -> Unit,
     playerViewModel: PlayerViewModel? = null,
-    onOpenQueue: () -> Unit = {}
+    onOpenQueue: () -> Unit = {},
+    onNavigate: (NomaScreen) -> Unit = {}
 ) {
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlayingState by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
@@ -677,6 +679,15 @@ fun NowPlayingScreen(
                     val updatedIds = (targetPl.songIds + activeSong.id).distinct()
                     playerViewModel?.updatePlaylistSongs(targetPl.id, updatedIds)
                     Toast.makeText(context, "Added to \"${targetPl.name}\"", Toast.LENGTH_SHORT).show()
+                },
+                onGoToAlbum = { albumName ->
+                    onNavigate(NomaScreen.Album(albumName))
+                },
+                onGoToArtist = { artistName ->
+                    onNavigate(NomaScreen.Artist(artistName))
+                },
+                onOpenMetadataEditor = {
+                    onNavigate(NomaScreen.MetadataUtility(initialSongId = activeSong.id))
                 }
             )
         }

@@ -32,23 +32,23 @@ data class NomaColorPalette(
 )
 
 private val LightNomaPalette = NomaColorPalette(
-    background = Color(0xFFF3F1F0),
-    surface = Color(0xFFF3F1F0),
+    background = Color(0xFFF3F3F6),
+    surface = Color(0xFFF3F3F6),
     surfaceLowest = Color(0xFFFFFFFF),
-    surfaceLow = Color(0xFFFAF9F8),
-    surfaceContainer = Color(0xFFEAE8E6),
-    surfaceHigh = Color(0xFFE3E1DE),
-    surfaceHighest = Color(0xFFDBD9D6),
-    cardSurface = Color.White.copy(alpha = 0.96f),
-    primary = Color(0xFF5C5C5C),
-    primaryContainer = Color(0xFF747474),
+    surfaceLow = Color(0xFFF8F8FA),
+    surfaceContainer = Color(0xFFE6E6EC),
+    surfaceHigh = Color(0xFFDDDDE4),
+    surfaceHighest = Color(0xFFD3D3DC),
+    cardSurface = Color(0xFFFFFFFF),
+    primary = Color(0xFF111113),
+    primaryContainer = Color(0xFF232327),
     onPrimary = Color(0xFFFFFFFF),
-    onPrimaryContainer = Color(0xFFFEFCFC),
-    onSurface = Color(0xFF2B2B2A),
-    onSurfaceVariant = Color(0xFF5A5C5C),
-    tertiary = Color(0xFF5C5C5C),
-    outline = Color(0xFF747878),
-    outlineVariant = Color(0xFFC4C7C7)
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF111113),
+    onSurfaceVariant = Color(0xFF606068),
+    tertiary = Color(0xFF45454A),
+    outline = Color(0xFF868690),
+    outlineVariant = Color(0xFFD2D2DA)
 )
 
 private val DarkNomaPalette = NomaColorPalette(
@@ -187,7 +187,7 @@ val NomaEqNodeLightInk = Color(0xFFFFFFFF)
 /** Monochrome minimalist Equalizer surface, ink, hairline border, and RTA tokens. */
 val NomaEqInk: Color
     get() = when (currentNomaThemeMode) {
-        NomaThemeMode.LIGHT -> Color(0xFF1A1A1A)
+        NomaThemeMode.LIGHT -> Color(0xFF111113)
         NomaThemeMode.DARK -> Color(0xFFF2F2F2)
         NomaThemeMode.AMOLED -> Color(0xFFFFFFFF)
     }
@@ -201,14 +201,14 @@ val NomaEqOnInk: Color
 
 val NomaEqBorder: Color
     get() = when (currentNomaThemeMode) {
-        NomaThemeMode.LIGHT -> Color(0xFFD4CFC6)
+        NomaThemeMode.LIGHT -> Color(0xFFD4D4DA)
         NomaThemeMode.DARK -> Color(0xFF34373E)
         NomaThemeMode.AMOLED -> Color(0xFF282828)
     }
 
 val NomaEqHairline: Color
     get() = when (currentNomaThemeMode) {
-        NomaThemeMode.LIGHT -> Color(0xFFE5E5E5)
+        NomaThemeMode.LIGHT -> Color(0xFFE4E4E8)
         NomaThemeMode.DARK -> Color(0xFF2A2D33)
         NomaThemeMode.AMOLED -> Color(0xFF1F1F1F)
     }

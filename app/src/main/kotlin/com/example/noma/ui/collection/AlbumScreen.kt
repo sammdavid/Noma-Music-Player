@@ -49,14 +49,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.noma.NomaScreen
 import com.example.noma.data.DeezerAlbumDetail
 import com.example.noma.data.DeezerDiscoveryRepository
@@ -79,11 +84,20 @@ import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
+import com.example.noma.ui.components.CollectionAmbientBackdrop
+import com.example.noma.ui.components.CollectionAmbientCardBorder
+import com.example.noma.ui.components.CollectionAmbientCardFill
+import com.example.noma.ui.components.CollectionAmbientDivider
+import com.example.noma.ui.components.CollectionAmbientMuted
+import com.example.noma.ui.components.CollectionAmbientOnSurface
+import com.example.noma.ui.components.CollectionAmbientOnSurfaceVariant
+import com.example.noma.ui.components.CollectionAmbientSolidButton
 import com.example.noma.ui.components.CollectionMiniPlayer
 import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.TrackOptionsBottomSheet
+import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
@@ -92,10 +106,17 @@ import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutline
 import com.example.noma.ui.theme.NomaOutlineVariant
+import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.currentNomaThemeMode
 
 private val HorizontalMargin = 20.dp
 private val SecondaryPillBackground: Color get() = NomaCardSurface
-private val SecondaryPillBorder: Color get() = NomaOutlineVariant.copy(alpha = 0.35f)
+private val SecondaryPillBorder: Color
+    get() = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        NomaOutlineVariant.copy(alpha = 0.35f)
+    }
 
 @Composable
 fun AlbumScreen(
@@ -110,6 +131,7 @@ fun AlbumScreen(
     val isOnline = source == MediaSource.DEEZER && deezerAlbumId != null
     val allSongs by playerViewModel?.songs?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val userPlaylists by playerViewModel?.userPlaylists?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
+    val favoriteSongIds by playerViewModel?.favoriteSongIds?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlaying by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val isMiniPlayerDismissed by playerViewModel?.isMiniPlayerDismissed?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
@@ -193,17 +215,16 @@ fun AlbumScreen(
     val listState = rememberLazyListState()
     val topBarCollapse by rememberCollectionCollapseFraction(listState)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NomaBackground)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Continuous full-screen subtle blurred-artwork ambient backdrop (matching NowPlayingScreen)
+        CollectionAmbientBackdrop(artworkModel = deezerAlbum?.coverBigUrl ?: artworkUri)
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = navBarBottom + if (currentSong != null) 88.dp else 32.dp)
         ) {
-            // Full-width hero artwork dissolving into solid NomaBackground
+            // Full-bleed 1:1 cover dissolving seamlessly into the continuous ambient backdrop
             item(key = "hero") {
                 Box(
                     modifier = Modifier
@@ -216,10 +237,9 @@ fun AlbumScreen(
                                 brush = Brush.verticalGradient(
                                     colorStops = arrayOf(
                                         0.00f to Color.Black,
-                                        0.56f to Color.Black,
-                                        0.76f to Color.Black.copy(alpha = 0.55f),
-                                        0.90f to Color.Black.copy(alpha = 0.16f),
-                                        0.98f to Color.Transparent,
+                                        0.50f to Color.Black,
+                                        0.76f to Color.Black.copy(alpha = 0.45f),
+                                        0.92f to Color.Black.copy(alpha = 0.10f),
                                         1.00f to Color.Transparent
                                     )
                                 ),
@@ -232,12 +252,13 @@ fun AlbumScreen(
                         remoteImageUrl = deezerAlbum?.coverBigUrl,
                         contentDescription = displayTitle,
                         iconSize = 64.dp,
+                        showLightFrame = false,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
 
-            // Title, metadata and actions
+            // Title, metadata and actions floating seamlessly over the continuous ambient backdrop
             item(key = "header") {
                 Column(
                     modifier = Modifier
@@ -248,7 +269,7 @@ fun AlbumScreen(
                         text = if (isOnline) "${deezerAlbum?.recordType ?: "Album"} · Deezer" else "Album",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NomaOnSurfaceVariant
+                        color = CollectionAmbientOnSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -256,7 +277,7 @@ fun AlbumScreen(
                         fontSize = 26.sp,
                         lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NomaOnSurface,
+                        color = CollectionAmbientOnSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -267,7 +288,7 @@ fun AlbumScreen(
                             text = artistName,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
-                            color = NomaOnSurface.copy(alpha = 0.82f),
+                            color = Color(0xFFDCDDE2),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = if (isOnline && onlineArtistId != null) {
@@ -296,7 +317,7 @@ fun AlbumScreen(
                         Text(
                             text = metaSummary,
                             fontSize = 12.sp,
-                            color = NomaOnSurfaceVariant
+                            color = CollectionAmbientOnSurfaceVariant
                         )
                     }
 
@@ -308,13 +329,13 @@ fun AlbumScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Play / Pause
+                            // Play / Pause (crisp white pill)
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(CircleShape)
-                                    .background(NomaOnSurface)
+                                    .background(Color.White)
                                     .clickable(enabled = albumSongs.isNotEmpty()) {
                                         if (isAlbumActive) {
                                             playerViewModel?.togglePlayPause()
@@ -334,7 +355,7 @@ fun AlbumScreen(
                                 Icon(
                                     imageVector = if (isAlbumPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = null,
-                                    tint = NomaOnPrimary,
+                                    tint = Color(0xFF111113),
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -342,18 +363,17 @@ fun AlbumScreen(
                                     text = if (isAlbumPlaying) "Pause" else "Play",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NomaOnPrimary
+                                    color = Color(0xFF111113)
                                 )
                             }
 
-                            // Shuffle: immediately creates a shuffled queue and plays it
+                            // Shuffle (solid dark charcoal pill)
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(CircleShape)
-                                    .background(SecondaryPillBackground)
-                                    .border(1.dp, SecondaryPillBorder, CircleShape)
+                                    .background(CollectionAmbientSolidButton)
                                     .clickable(enabled = albumSongs.isNotEmpty()) {
                                         playerViewModel?.playQueue(
                                             albumSongs.shuffled(),
@@ -369,7 +389,7 @@ fun AlbumScreen(
                                 Icon(
                                     imageVector = Icons.Default.Shuffle,
                                     contentDescription = null,
-                                    tint = NomaOnSurface,
+                                    tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -377,7 +397,7 @@ fun AlbumScreen(
                                     text = "Shuffle",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NomaOnSurface
+                                    color = Color.White
                                 )
                             }
                         }
@@ -455,15 +475,17 @@ fun AlbumScreen(
             }
         }
 
-        // Collapsing top bar (floating over hero at top, opaque with title when scrolled)
+        // Floating back pill (no collapsed scroll header bar)
         CollectionTopBar(
             title = displayTitle.ifBlank { "Unknown Album" },
             collapseFraction = topBarCollapse,
             onBack = onBack,
+            alwaysDark = true,
+            showCollapsedHeader = false,
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        // Bottom floating media player when a track is loaded/playing
+        // Bottom floating media player when a track is loaded/playing (dark smoked glass over ambient)
         CollectionMiniPlayer(
             currentSong = currentSong,
             isPlaying = isPlaying,
@@ -472,6 +494,7 @@ fun AlbumScreen(
             onSkipNext = { playerViewModel?.skipNext() },
             onOpenNowPlaying = onOpenNowPlaying,
             visible = currentSong != null && !isMiniPlayerDismissed,
+            forceDarkStyle = true,
             onDismiss = { playerViewModel?.dismissMiniPlayer() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -479,11 +502,21 @@ fun AlbumScreen(
         )
 
         selectedTrackForOptions?.let { targetSong ->
+            val isTargetFavorite = targetSong.id in favoriteSongIds
             TrackOptionsBottomSheet(
                 song = targetSong,
                 userPlaylists = userPlaylists,
                 canRemoveFromPlaylist = false,
+                isFavorite = isTargetFavorite,
                 onDismiss = { selectedTrackForOptions = null },
+                onToggleFavorite = {
+                    playerViewModel?.toggleFavorite(targetSong.id)
+                    Toast.makeText(
+                        context,
+                        if (isTargetFavorite) "Removed from Favorites" else "Added to Favorites",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onPlayNext = {
                     playerViewModel?.playNext(targetSong)
                     Toast.makeText(context, "Playing next: ${targetSong.displayTitle}", Toast.LENGTH_SHORT).show()
@@ -496,6 +529,11 @@ fun AlbumScreen(
                     val updatedIds = (targetPl.songIds + targetSong.id).distinct()
                     playerViewModel?.updatePlaylistSongs(targetPl.id, updatedIds)
                     Toast.makeText(context, "Added to \"${targetPl.name}\"", Toast.LENGTH_SHORT).show()
+                },
+                onGoToAlbum = { targetAlbum ->
+                    if (targetAlbum != albumName) {
+                        onNavigate(NomaScreen.Album(targetAlbum))
+                    }
                 },
                 onGoToArtist = { artist ->
                     onNavigate(NomaScreen.Artist(artist))
@@ -524,13 +562,9 @@ private fun AlbumTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(14.dp))
                 .then(
                     if (isCurrent) {
-                        Modifier
-                            .background(NomaCardSurface)
-                            .border(1.dp, SecondaryPillBorder, RoundedCornerShape(14.dp))
+                        Modifier.background(CollectionAmbientCardFill)
                     } else {
                         Modifier
                     }
@@ -539,7 +573,7 @@ private fun AlbumTrackRow(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = HorizontalMargin, end = 14.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -547,13 +581,13 @@ private fun AlbumTrackRow(
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (isCurrent) {
-                    AnimatedEqualizerBars(isPlaying = isPlaying)
+                    AnimatedEqualizerBars(isPlaying = isPlaying, color = Color.White)
                 } else {
                     Text(
                         text = "${song.trackNumber ?: (index + 1)}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NomaOutline
+                        color = CollectionAmbientMuted
                     )
                 }
             }
@@ -562,14 +596,14 @@ private fun AlbumTrackRow(
                     text = song.displayTitle,
                     fontSize = 14.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    color = NomaOnSurface,
+                    color = CollectionAmbientOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = song.artist,
                     fontSize = 12.sp,
-                    color = NomaOnSurfaceVariant,
+                    color = CollectionAmbientOnSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -585,7 +619,7 @@ private fun AlbumTrackRow(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "Track options",
-                    tint = NomaOnSurfaceVariant,
+                    tint = CollectionAmbientOnSurfaceVariant,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -596,7 +630,7 @@ private fun AlbumTrackRow(
                     .fillMaxWidth()
                     .padding(horizontal = HorizontalMargin)
                     .height(0.6.dp)
-                    .background(NomaOutlineVariant.copy(alpha = 0.28f))
+                    .background(CollectionAmbientDivider)
             )
         }
     }
