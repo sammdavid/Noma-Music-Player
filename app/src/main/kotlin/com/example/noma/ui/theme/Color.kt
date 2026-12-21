@@ -74,21 +74,21 @@ private val DarkNomaPalette = NomaColorPalette(
 private val AmoledNomaPalette = NomaColorPalette(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
-    surfaceLowest = Color(0xFF0C0C0E),
-    surfaceLow = Color(0xFF0A0A0C),
-    surfaceContainer = Color(0xFF161619),
-    surfaceHigh = Color(0xFF1E1E22),
-    surfaceHighest = Color(0xFF28282D),
-    cardSurface = Color(0xFF0E0E11).copy(alpha = 0.94f),
-    primary = Color(0xFFD0D2D6),
-    primaryContainer = Color(0xFF1E1E22),
+    surfaceLowest = Color(0xFF0C0C0C),
+    surfaceLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF161616),
+    surfaceHigh = Color(0xFF1E1E1E),
+    surfaceHighest = Color(0xFF282828),
+    cardSurface = Color(0xFF0E0E0E).copy(alpha = 0.94f),
+    primary = Color(0xFFD2D2D2),
+    primaryContainer = Color(0xFF1E1E1E),
     onPrimary = Color(0xFF000000),
     onPrimaryContainer = Color(0xFFF5F5F5),
     onSurface = Color(0xFFF5F5F5),
-    onSurfaceVariant = Color(0xFFA0A2A7),
-    tertiary = Color(0xFFB4B6BA),
-    outline = Color(0xFF75787E),
-    outlineVariant = Color(0xFF26262B)
+    onSurfaceVariant = Color(0xFFA2A2A2),
+    tertiary = Color(0xFFB6B6B6),
+    outline = Color(0xFF787878),
+    outlineVariant = Color(0xFF262626)
 )
 
 var currentNomaThemeMode by mutableStateOf(NomaThemeMode.LIGHT)
@@ -203,14 +203,14 @@ val NomaEqBorder: Color
     get() = when (currentNomaThemeMode) {
         NomaThemeMode.LIGHT -> Color(0xFFD4CFC6)
         NomaThemeMode.DARK -> Color(0xFF34373E)
-        NomaThemeMode.AMOLED -> Color(0xFF28282D)
+        NomaThemeMode.AMOLED -> Color(0xFF282828)
     }
 
 val NomaEqHairline: Color
     get() = when (currentNomaThemeMode) {
         NomaThemeMode.LIGHT -> Color(0xFFE5E5E5)
         NomaThemeMode.DARK -> Color(0xFF2A2D33)
-        NomaThemeMode.AMOLED -> Color(0xFF1F1F24)
+        NomaThemeMode.AMOLED -> Color(0xFF1F1F1F)
     }
 
 /** Selected-band halo, outline, and individual response curve (strict monochrome). */

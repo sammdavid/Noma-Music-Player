@@ -56,8 +56,8 @@ fun rememberDockGlassStyle(): DockGlassStyle {
             NomaThemeMode.AMOLED -> DockGlassStyle(
                 fillBrush = Brush.verticalGradient(
                     listOf(
-                        Color(0xFF1F2026),
-                        Color(0xFF111216)
+                        Color(0xFF1F1F1F),
+                        Color(0xFF111111)
                     )
                 ),
                 borderBrush = Brush.verticalGradient(
@@ -108,8 +108,8 @@ fun rememberHomeCardStyle(): SurfaceCardStyle {
             NomaThemeMode.AMOLED -> SurfaceCardStyle(
                 fillBrush = Brush.verticalGradient(
                     listOf(
-                        Color(0xFF131418),
-                        Color(0xFF0A0B0E)
+                        Color(0xFF131313),
+                        Color(0xFF0A0A0A)
                     )
                 ),
                 borderBrush = Brush.verticalGradient(
