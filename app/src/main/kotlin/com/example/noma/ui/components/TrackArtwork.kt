@@ -24,10 +24,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.noma.ui.theme.NomaPrimary
 import com.example.noma.ui.theme.NomaPrimaryContainer
-
-private val ArtworkFallbackBrush = Brush.linearGradient(
-    colors = listOf(NomaPrimaryContainer, NomaPrimary)
-)
+import com.example.noma.ui.theme.currentNomaThemeMode
 
 @Composable
 fun TrackArtwork(
@@ -39,9 +36,13 @@ fun TrackArtwork(
     remoteImageUrl: String? = null
 ) {
     var remoteFailed by remember(remoteImageUrl) { mutableStateOf(false) }
+    val themeMode = currentNomaThemeMode
+    val fallbackBrush = remember(themeMode) {
+        Brush.linearGradient(colors = listOf(NomaPrimaryContainer, NomaPrimary))
+    }
 
     Box(
-        modifier = modifier.background(ArtworkFallbackBrush),
+        modifier = modifier.background(fallbackBrush),
         contentAlignment = Alignment.Center
     ) {
         when {

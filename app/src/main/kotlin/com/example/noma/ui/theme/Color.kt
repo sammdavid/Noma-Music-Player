@@ -150,16 +150,16 @@ val NomaDestructive = Color(0xFFE53935)
 // Band identity comes from the node numeral + lightness step; the selected band gets
 // the single sage accent below so the graph stays calm against the paper/charcoal shell.
 private val LightEqBandColors: List<Color> = listOf(
-    Color(0xFFA39D93), // Band 1: Lightest warm stone
-    Color(0xFF948E85), // Band 2
-    Color(0xFF857F77), // Band 3
-    Color(0xFF767169), // Band 4
-    Color(0xFF67625B), // Band 5
-    Color(0xFF58544E), // Band 6
-    Color(0xFF4A4641), // Band 7
-    Color(0xFF3C3934), // Band 8
-    Color(0xFF2E2B27), // Band 9
-    Color(0xFF201E1B)  // Band 10: Darkest near-ink
+    Color(0xFF7A746B), // Band 1: Lightest warm stone (≥ 4.5:1 with white ink)
+    Color(0xFF706A62), // Band 2
+    Color(0xFF666159), // Band 3
+    Color(0xFF5C5750), // Band 4
+    Color(0xFF524E48), // Band 5
+    Color(0xFF48443F), // Band 6
+    Color(0xFF3E3A36), // Band 7
+    Color(0xFF33302C), // Band 8
+    Color(0xFF292623), // Band 9
+    Color(0xFF1E1C19)  // Band 10: Darkest near-ink
 )
 
 private val DarkEqBandColors: List<Color> = listOf(

@@ -385,50 +385,47 @@ fun ArtistScreen(
                 bottom = navBarBottom + if (currentSong != null) 96.dp else 36.dp
             )
         ) {
-            // ── Full-Width Edge-to-Edge Dissolving Artist Hero Portrait + Identity ──
+            // ── Full-Width Edge-to-Edge Dissolving Artist Hero Portrait ─────────
             item(key = "artist_hero_portrait") {
                 Box(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Black,
+                                        0.56f to Color.Black,
+                                        0.76f to Color.Black.copy(alpha = 0.55f),
+                                        0.90f to Color.Black.copy(alpha = 0.16f),
+                                        0.98f to Color.Transparent,
+                                        1.00f to Color.Transparent
+                                    )
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.00f to Color.Black,
-                                            0.32f to Color.Black,
-                                            0.60f to Color.Black.copy(alpha = 0.50f),
-                                            0.82f to Color.Black.copy(alpha = 0.12f),
-                                            0.96f to Color.Transparent,
-                                            1.00f to Color.Transparent
-                                        )
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
-                    ) {
-                        TrackArtwork(
-                            artworkUri = heroArtworkUri,
-                            remoteImageUrl = artistPortraitUrl,
-                            contentDescription = artistName,
-                            iconSize = 64.dp,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    TrackArtwork(
+                        artworkUri = heroArtworkUri,
+                        remoteImageUrl = artistPortraitUrl,
+                        contentDescription = artistName,
+                        iconSize = 64.dp,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
 
-                    // Artist Identity & Primary Actions overlaid at bottom of gradient
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = ArtistHorizontalMargin)
-                            .padding(top = 180.dp)
-                    ) {
+            // ── Artist Identity & Primary Actions on solid NomaBackground ──────
+            item(key = "artist_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ArtistHorizontalMargin)
+                ) {
                         Text(
                             text = if (isOnline) "ARTIST · DEEZER" else "ARTIST",
                             fontFamily = PlusJakartaSansFamily,
@@ -575,7 +572,6 @@ fun ArtistScreen(
                         }
 
                         Spacer(modifier = Modifier.height(24.dp))
-                    }
                 }
             }
 
