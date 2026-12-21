@@ -103,7 +103,9 @@ import com.example.noma.ui.theme.NomaSurfaceHigh
 import com.example.noma.ui.theme.NomaSurfaceHighest
 import com.example.noma.ui.theme.NomaSurfaceLow
 import com.example.noma.ui.theme.NomaOutlineVariant
+import com.example.noma.ui.theme.NomaThemeMode
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaThemeMode
 
 private val HorizontalMargin = 20.dp
 
@@ -491,6 +493,7 @@ private fun HeroTrackShowcaseCard(
                 .height(236.dp)
                 .clickable(enabled = activeSong != null, onClick = onOpenNowPlaying)
         ) {
+            val isLightMode = currentNomaThemeMode == NomaThemeMode.LIGHT
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -499,13 +502,23 @@ private fun HeroTrackShowcaseCard(
                         drawContent()
                         drawRect(
                             brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.Black,
-                                    0.58f to Color.Black,
-                                    0.80f to Color.Black.copy(alpha = 0.48f),
-                                    0.94f to Color.Black.copy(alpha = 0.10f),
-                                    1.00f to Color.Transparent
-                                )
+                                colorStops = if (isLightMode) {
+                                    arrayOf(
+                                        0.00f to Color.Black,
+                                        0.72f to Color.Black,
+                                        0.86f to Color.Black.copy(alpha = 0.42f),
+                                        0.95f to Color.Black.copy(alpha = 0.10f),
+                                        1.00f to Color.Transparent
+                                    )
+                                } else {
+                                    arrayOf(
+                                        0.00f to Color.Black,
+                                        0.58f to Color.Black,
+                                        0.80f to Color.Black.copy(alpha = 0.48f),
+                                        0.94f to Color.Black.copy(alpha = 0.10f),
+                                        1.00f to Color.Transparent
+                                    )
+                                }
                             ),
                             blendMode = BlendMode.DstIn
                         )

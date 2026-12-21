@@ -868,7 +868,7 @@ private fun WeeklyListeningSection(
 
 @Composable
 private fun GenreBreakdownSection(genres: List<GenreStat>) {
-    val segmentAlphas = listOf(0.95f, 0.50f, 0.28f, 0.14f)
+    val segmentAlphas = listOf(0.95f, 0.62f, 0.40f, 0.24f)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
@@ -893,7 +893,7 @@ private fun GenreBreakdownSection(genres: List<GenreStat>) {
                     modifier = Modifier
                         .weight(weight)
                         .fillMaxHeight()
-                        .background(NomaOnSurface.copy(alpha = segmentAlphas.getOrElse(idx) { 0.14f }))
+                        .background(NomaOnSurface.copy(alpha = segmentAlphas.getOrElse(idx) { 0.24f }))
                 )
             }
         }
@@ -918,7 +918,7 @@ private fun GenreBreakdownSection(genres: List<GenreStat>) {
                                     .size(7.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        NomaOnSurface.copy(alpha = segmentAlphas.getOrElse(globalIdx) { 0.14f })
+                                        NomaOnSurface.copy(alpha = segmentAlphas.getOrElse(globalIdx) { 0.24f })
                                     )
                             )
                             Text(
