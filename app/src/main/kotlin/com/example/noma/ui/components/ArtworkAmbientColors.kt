@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import coil.imageLoader
@@ -44,8 +45,10 @@ data class DockGlassStyle(
 )
 
 data class MiniPlayerStyle(
-    val fillBrush: Brush,
-    val borderBrush: Brush,
+    val fillTopColor: Color,
+    val fillBottomColor: Color,
+    val borderTopColor: Color,
+    val borderBottomColor: Color,
     val titleColor: Color,
     val subtitleColor: Color,
     val iconTint: Color,
@@ -54,7 +57,49 @@ data class MiniPlayerStyle(
     val shadowElevationDp: Dp,
     val ambientShadowColor: Color,
     val spotShadowColor: Color
+) {
+    val fillBrush: Brush = Brush.verticalGradient(listOf(fillTopColor, fillBottomColor))
+    val borderBrush: Brush = Brush.verticalGradient(listOf(borderTopColor, borderBottomColor))
+}
+
+val CollectionDarkMiniPlayerStyle = MiniPlayerStyle(
+    fillTopColor = Color(0xFF22242B),
+    fillBottomColor = Color(0xFF13151A),
+    borderTopColor = Color.White.copy(alpha = 0.12f),
+    borderBottomColor = Color.White.copy(alpha = 0.03f),
+    titleColor = Color(0xFFF5F5F5),
+    subtitleColor = Color(0xFFA8AAB0),
+    iconTint = Color(0xFFF5F5F5),
+    playButtonBg = Color.White,
+    playButtonIconTint = Color(0xFF111113),
+    shadowElevationDp = 10.dp,
+    ambientShadowColor = Color(0x40000000),
+    spotShadowColor = Color(0x33000000)
 )
+
+fun lerpMiniPlayerStyle(
+    start: MiniPlayerStyle,
+    stop: MiniPlayerStyle,
+    fraction: Float
+): MiniPlayerStyle {
+    val f = fraction.coerceIn(0f, 1f)
+    if (f <= 0.001f) return start
+    if (f >= 0.999f) return stop
+    return MiniPlayerStyle(
+        fillTopColor = lerp(start.fillTopColor, stop.fillTopColor, f),
+        fillBottomColor = lerp(start.fillBottomColor, stop.fillBottomColor, f),
+        borderTopColor = lerp(start.borderTopColor, stop.borderTopColor, f),
+        borderBottomColor = lerp(start.borderBottomColor, stop.borderBottomColor, f),
+        titleColor = lerp(start.titleColor, stop.titleColor, f),
+        subtitleColor = lerp(start.subtitleColor, stop.subtitleColor, f),
+        iconTint = lerp(start.iconTint, stop.iconTint, f),
+        playButtonBg = lerp(start.playButtonBg, stop.playButtonBg, f),
+        playButtonIconTint = lerp(start.playButtonIconTint, stop.playButtonIconTint, f),
+        shadowElevationDp = lerp(start.shadowElevationDp, stop.shadowElevationDp, f),
+        ambientShadowColor = lerp(start.ambientShadowColor, stop.ambientShadowColor, f),
+        spotShadowColor = lerp(start.spotShadowColor, stop.spotShadowColor, f)
+    )
+}
 
 data class SurfaceCardStyle(
     val fillBrush: Brush,
@@ -138,8 +183,10 @@ fun rememberMiniPlayerStyle(): MiniPlayerStyle {
     return remember(mode, dockStyle) {
         when (mode) {
             NomaThemeMode.LIGHT -> MiniPlayerStyle(
-                fillBrush = dockStyle.fillBrush,
-                borderBrush = dockStyle.borderBrush,
+                fillTopColor = Color(0xFFFFFFFF),
+                fillBottomColor = Color(0xFFECECF1),
+                borderTopColor = Color(0x0D000000),
+                borderBottomColor = Color(0x20000000),
                 titleColor = Color(0xFF111113),
                 subtitleColor = Color(0xFF636369),
                 iconTint = Color(0xFF111113),
@@ -149,9 +196,25 @@ fun rememberMiniPlayerStyle(): MiniPlayerStyle {
                 ambientShadowColor = Color(0x28000000),
                 spotShadowColor = Color(0x22000000)
             )
-            NomaThemeMode.DARK, NomaThemeMode.AMOLED -> MiniPlayerStyle(
-                fillBrush = dockStyle.fillBrush,
-                borderBrush = dockStyle.borderBrush,
+            NomaThemeMode.DARK -> MiniPlayerStyle(
+                fillTopColor = Color(0xFF282B34),
+                fillBottomColor = Color(0xFF1A1C22),
+                borderTopColor = Color.White.copy(alpha = 0.045f),
+                borderBottomColor = Color.White.copy(alpha = 0.012f),
+                titleColor = NomaOnSurface,
+                subtitleColor = NomaOnSurfaceVariant,
+                iconTint = NomaOnSurface,
+                playButtonBg = NomaOnSurface,
+                playButtonIconTint = NomaOnPrimary,
+                shadowElevationDp = dockStyle.shadowElevationDp,
+                ambientShadowColor = dockStyle.ambientShadowColor,
+                spotShadowColor = dockStyle.spotShadowColor
+            )
+            NomaThemeMode.AMOLED -> MiniPlayerStyle(
+                fillTopColor = Color(0xFF1F1F1F),
+                fillBottomColor = Color(0xFF111111),
+                borderTopColor = Color.White.copy(alpha = 0.045f),
+                borderBottomColor = Color.White.copy(alpha = 0.012f),
                 titleColor = NomaOnSurface,
                 subtitleColor = NomaOnSurfaceVariant,
                 iconTint = NomaOnSurface,

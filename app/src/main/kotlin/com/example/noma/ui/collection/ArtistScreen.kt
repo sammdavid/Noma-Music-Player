@@ -92,7 +92,6 @@ import com.example.noma.ui.components.CollectionAmbientDivider
 import com.example.noma.ui.components.CollectionAmbientOnSurface
 import com.example.noma.ui.components.CollectionAmbientOnSurfaceVariant
 import com.example.noma.ui.components.CollectionAmbientSolidButton
-import com.example.noma.ui.components.CollectionMiniPlayer
 import com.example.noma.ui.components.CollectionTopBar
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.TrackArtwork
@@ -162,9 +161,7 @@ fun ArtistScreen(
     val allSongs by playerViewModel?.songs?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlaying by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
-    val isMiniPlayerDismissed by playerViewModel?.isMiniPlayerDismissed?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val isShuffleEnabled by playerViewModel?.isShuffleEnabled?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
-    val audioOutput by playerViewModel?.audioOutput?.collectAsStateWithLifecycle() ?: remember { mutableStateOf("Phone Speaker") }
     val previewTrackId by playerViewModel?.previewTrackId?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val previewProgress by playerViewModel?.previewProgress?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(0f) }
     val isPreviewBuffering by playerViewModel?.isPreviewBuffering?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
@@ -943,22 +940,6 @@ fun ArtistScreen(
             alwaysDark = true,
             showCollapsedHeader = false,
             modifier = Modifier.align(Alignment.TopCenter)
-        )
-
-        // Bottom floating media player when a track is loaded/playing (dark smoked glass over ambient)
-        CollectionMiniPlayer(
-            currentSong = currentSong,
-            isPlaying = isPlaying,
-            audioOutput = audioOutput,
-            onTogglePlayPause = { playerViewModel?.togglePlayPause() },
-            onSkipNext = { playerViewModel?.skipNext() },
-            onOpenNowPlaying = onOpenNowPlaying,
-            visible = currentSong != null && !isMiniPlayerDismissed,
-            forceDarkStyle = true,
-            onDismiss = { playerViewModel?.dismissMiniPlayer() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = navBarBottom + 12.dp)
         )
     }
 }

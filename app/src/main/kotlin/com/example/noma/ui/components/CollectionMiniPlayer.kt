@@ -122,26 +122,7 @@ fun CollectionMiniPlayer(
     }
     val themedMiniPlayerStyle = rememberMiniPlayerStyle()
     val miniPlayerStyle = remember(forceDarkStyle, themedMiniPlayerStyle) {
-        if (forceDarkStyle) {
-            MiniPlayerStyle(
-                fillBrush = Brush.verticalGradient(
-                    listOf(Color(0xFF22242B), Color(0xFF13151A))
-                ),
-                borderBrush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f))
-                ),
-                titleColor = Color(0xFFF5F5F5),
-                subtitleColor = Color(0xFFA8AAB0),
-                iconTint = Color(0xFFF5F5F5),
-                playButtonBg = Color.White,
-                playButtonIconTint = Color(0xFF111113),
-                shadowElevationDp = 10.dp,
-                ambientShadowColor = Color(0x40000000),
-                spotShadowColor = Color(0x33000000)
-            )
-        } else {
-            themedMiniPlayerStyle
-        }
+        if (forceDarkStyle) CollectionDarkMiniPlayerStyle else themedMiniPlayerStyle
     }
 
     val shouldShow = visible && currentSong != null
