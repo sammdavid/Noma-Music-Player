@@ -72,6 +72,7 @@ import com.example.noma.ui.collection.ArtistScreen
 import com.example.noma.ui.collection.PlaylistScreen
 import com.example.noma.ui.components.NomaBottomBar
 import com.example.noma.ui.components.NomaTopHeader
+import com.example.noma.ui.components.SharedMiniPlayerOverlay
 import com.example.noma.ui.equalizer.EqualizerScreen
 import com.example.noma.ui.home.HomeScreen
 import com.example.noma.ui.library.LibraryScreen
@@ -117,6 +118,7 @@ fun MainNavigation(
     val savedRecentlyPlayed by playerViewModel.recentlyPlayed.collectAsStateWithLifecycle()
     val currentSong by playerViewModel.currentSong.collectAsStateWithLifecycle()
     val isPlayingState by playerViewModel.isPlaying.collectAsStateWithLifecycle()
+    val isMiniPlayerDismissed by playerViewModel.isMiniPlayerDismissed.collectAsStateWithLifecycle()
     val isSplitMode by playerViewModel.isDockExpanded.collectAsStateWithLifecycle()
     val audioOutput by playerViewModel.audioOutput.collectAsStateWithLifecycle()
     val profileImageUri by playerViewModel.profileImageUri.collectAsStateWithLifecycle()
@@ -220,6 +222,17 @@ fun MainNavigation(
     }
 
     val isAnyOverlayOpen = activeDetailScreen != null || isNowPlayingOpen
+    val isCollectionDetail = activeDetailScreen is NomaScreen.Album ||
+        activeDetailScreen is NomaScreen.Playlist ||
+        activeDetailScreen is NomaScreen.Artist
+    val isNonCollectionDetail = activeDetailScreen != null && !isCollectionDetail
+    val sharedMiniPlayerSong = if (isCollectionDetail) currentSong else activeSong
+    val showSharedMiniPlayer = when {
+        isNonCollectionDetail -> false
+        isCollectionDetail -> currentSong != null && !isMiniPlayerDismissed
+        else -> showMiniPlayer && activeSong != null
+    }
+    val isBaseDockMerged = isSplitMode && showMiniPlayer && activeSong != null
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Base tab layer: hidden from accessibility while a full-screen detail or Now Playing overlay is active
@@ -371,11 +384,6 @@ fun MainNavigation(
             isSplitMode = isSplitMode,
             showMiniPlayer = showMiniPlayer,
             activeSong = activeSong,
-            isPlaying = isPlayingState,
-            audioOutput = audioOutput,
-            onTogglePlayPause = { playerViewModel.togglePlayPause() },
-            onSkipNext = { playerViewModel.skipNext() },
-            onExpandPlayer = { isNowPlayingOpen = true },
             onHomeClick = {
                 if (currentScreen is NomaScreen.Home) {
                     coroutineScope.launch {
@@ -499,6 +507,31 @@ fun MainNavigation(
                 }
             }
         }
+
+        // Shared floating mini-player: morphs smoothly between the themed dock pill and dark collection pill
+        SharedMiniPlayerOverlay(
+            isCollectionMode = isCollectionDetail,
+            isBaseSplitMode = isBaseDockMerged,
+            visible = showSharedMiniPlayer,
+            song = sharedMiniPlayerSong,
+            isPlaying = isPlayingState,
+            audioOutput = audioOutput,
+            onTogglePlayPause = { playerViewModel.togglePlayPause() },
+            onSkipNext = { playerViewModel.skipNext() },
+            onExpandPlayer = { isNowPlayingOpen = true },
+            onDismiss = { playerViewModel.dismissMiniPlayer() },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
+                .then(
+                    if (isNowPlayingOpen) {
+                        Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                    } else {
+                        Modifier
+                    }
+                )
+        )
 
         // Seamless full-screen Now Playing overlay sheet
         AnimatedVisibility(
