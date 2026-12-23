@@ -2,7 +2,6 @@ package com.example.noma.ui.nowplaying
 
 import android.app.Activity
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -21,12 +20,13 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,12 +34,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -84,20 +82,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.noma.NomaScreen
-import com.example.noma.audio.eq.EqualizerState
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.player.PlayerViewModel
@@ -113,6 +106,8 @@ import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.delay
 
 private val HorizontalMargin = 24.dp
+// Outer horizontal padding for 48dp IconButton rows so 22dp outer glyphs align flush to HorizontalMargin (11 + 13 = 24dp)
+private val TransportRowHorizontalPadding = 11.dp
 private val NowPlayingBg = Color(0xFF000000)
 private val NowPlayingOnSurface = Color(0xFFF5F5F5)
 private val NowPlayingOnSurfaceVariant = Color(0xFFA8AAB0)
@@ -130,11 +125,9 @@ fun NowPlayingScreen(
 ) {
     val currentSong by playerViewModel?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlayingState by playerViewModel?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
-    val audioFormat by playerViewModel?.audioFormat?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val audioOutput by playerViewModel?.audioOutput?.collectAsStateWithLifecycle() ?: remember { mutableStateOf("Phone Speaker") }
     val isShuffle by playerViewModel?.isShuffleEnabled?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val repeatMode by playerViewModel?.repeatMode?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
-    val eqSettings by (playerViewModel?.eqSettings ?: EqualizerState.settings).collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -277,370 +270,378 @@ fun NowPlayingScreen(
                 .background(ambientScrimBrush)
         )
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .navigationBarsPadding()
         ) {
-
-            // ── Section 1: Minimal Top Navigation Bar ──
             val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val baseTopBarHeight = statusBarHeight + 52.dp
-            val animatedTopHeight = (baseTopBarHeight.value * (1f - morphFraction)).dp
+            val topBarSlotHeight = 56.dp
+            val topBarToArtworkGap = 12.dp
+            val baseTopBarHeight = statusBarHeight + topBarSlotHeight
+            val animatedTopHeight = lerp(baseTopBarHeight, 0.dp, morphFraction)
+            val animatedTopGap = lerp(topBarToArtworkGap, 0.dp, morphFraction)
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(animatedTopHeight)
-                    .graphicsLayer {
-                        // Rapid fade out so the buttons disappear while still fully round
-                        alpha = (1f - morphFraction * 2.2f).coerceIn(0f, 1f)
-                        translationY = -morphFraction * 14f
-                    }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = statusBarHeight, start = 12.dp, end = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 48dp touch target wrapping the 32dp circular collapse button
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = morphFraction < 0.2f, onClick = onBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(NowPlayingBg.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Collapse",
-                                tint = NowPlayingOnSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+            // Cap artwork height on compact / 3-button-nav screens so bottom controls never clip
+            val normalArtHeight = (maxWidth - HorizontalMargin * 2)
+                .coerceAtMost((maxHeight - baseTopBarHeight - topBarToArtworkGap - 256.dp).coerceAtLeast(180.dp))
+            val immersiveArtHeight = (maxWidth / 0.78f)
+                .coerceAtMost((maxHeight - 280.dp).coerceAtLeast(220.dp))
+            val currentArtHeight = lerp(normalArtHeight, immersiveArtHeight, morphFraction)
 
-                    // Understated uppercase tracker label
-                    Text(
-                        text = "NOW PLAYING",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 3.sp,
-                        color = NowPlayingOnSurface
-                    )
-
-                    // 48dp touch target wrapping the 32dp circular 3-dot track options button
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = morphFraction < 0.2f && activeSong != null) {
-                                showTrackOptionsSheet = true
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(NowPlayingBg.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Track options",
-                                tint = NowPlayingOnSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ── Section 2: Artwork with Seamless Gradient Dissolve Blend ─────────
-            // Normal mode: Inset card with 32dp horizontal padding & 20dp rounded corners
-            // Immersive mode: Full-bleed edge-to-edge (0dp margins & corners), extending down
-            // with a soft alpha gradient dissolve (BlendMode.DstIn) that reaches 0% opacity at the bottom,
-            // melting seamlessly into the ambient background with ZERO visible bottom edge!
-            val artHorizontalMargin = (32f * (1f - morphFraction)).dp
-            val artCornerRadius = (20f * (1f - morphFraction)).dp
-            // Aspect ratio morphs from 1.0 (square) in Normal to 0.78 (taller, extending down) in Immersive
-            val currentAspectRatio = 1.0f - (0.22f * morphFraction)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = artHorizontalMargin)
-                    .aspectRatio(currentAspectRatio)
-                    .shadow(
-                        elevation = (8f * (1f - morphFraction)).dp,
-                        shape = RoundedCornerShape(artCornerRadius)
-                    )
-                    .clip(RoundedCornerShape(artCornerRadius))
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        if (morphFraction > 0.01f) {
-                            // Smooth gradient mask that dissolves the bottom into the ambient background
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.Black,
-                                        0.58f to Color.Black,
-                                        0.76f to Color.Black.copy(alpha = 1f - morphFraction * 0.40f),
-                                        0.90f to Color.Black.copy(alpha = 1f - morphFraction * 0.82f),
-                                        1.00f to Color.Black.copy(alpha = 1f - morphFraction)
-                                    )
-                                ),
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        isImmersive = !isImmersive
-                    }
-            ) {
-                if (activeSong?.albumArtUri != null) {
-                    AsyncImage(
-                        model = activeSong.albumArtUri,
-                        contentDescription = activeSong.displayTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(NomaPrimaryContainer, NomaPrimary)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = "Cover Art",
-                            tint = NomaOnPrimary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(64.dp)
-                        )
-                    }
-                }
-            }
-
-            // ── Bottom Content Column (strict uniform 24dp horizontal margins) ─
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = HorizontalMargin),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.weight(0.4f))
-
-                // ── Section 3: Track Information & Plain Audio Metadata ───────────
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start
+                // ── Section 1: Minimal Top Navigation Bar (32dp circles aligned to 24dp rail) ──
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(animatedTopHeight)
+                        .graphicsLayer {
+                            // Rapid fade out so the buttons disappear while still fully round
+                            alpha = (1f - morphFraction * 2.2f).coerceIn(0f, 1f)
+                            translationY = -morphFraction * 14f
+                        }
                 ) {
-                    Text(
-                        text = activeSong?.displayTitle ?: "No Song Selected",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NowPlayingOnSurface,
-                        maxLines = 1,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = activeSong?.artist ?: "Unknown Artist",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NowPlayingOnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!activeSong?.album.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                            .fillMaxHeight()
+                            .padding(top = statusBarHeight, start = 16.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 48dp touch target wrapping 32dp circular collapse button (16 + 8 = 24dp rail)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = morphFraction < 0.2f, onClick = onBack),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(NowPlayingBg.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Collapse",
+                                    tint = NowPlayingOnSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Understated uppercase tracker label
                         Text(
-                            text = activeSong.album,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Normal,
+                            text = "NOW PLAYING",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 3.sp,
+                            color = NowPlayingOnSurface
+                        )
+
+                        // 48dp touch target wrapping 32dp circular 3-dot track options button (16 + 8 = 24dp rail)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = morphFraction < 0.2f && activeSong != null) {
+                                    showTrackOptionsSheet = true
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(NowPlayingBg.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Track options",
+                                    tint = NowPlayingOnSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(animatedTopGap))
+
+                // ── Section 2: Artwork with Seamless Gradient Dissolve Blend ─────────
+                // Normal mode: Inset square aligned to the 24dp rail with 20dp rounded corners
+                // Immersive mode: Full-bleed edge-to-edge (0dp margins & corners) dissolving into backdrop
+                val artHorizontalMargin = lerp(HorizontalMargin, 0.dp, morphFraction)
+                val artCornerRadius = lerp(20.dp, 0.dp, morphFraction)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = artHorizontalMargin)
+                        .height(currentArtHeight)
+                        .shadow(
+                            elevation = (8f * (1f - morphFraction)).dp,
+                            shape = RoundedCornerShape(artCornerRadius)
+                        )
+                        .clip(RoundedCornerShape(artCornerRadius))
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (morphFraction > 0.01f) {
+                                // Smooth gradient mask that dissolves the bottom into the ambient background
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.00f to Color.Black,
+                                            0.58f to Color.Black,
+                                            0.76f to Color.Black.copy(alpha = 1f - morphFraction * 0.40f),
+                                            0.90f to Color.Black.copy(alpha = 1f - morphFraction * 0.82f),
+                                            1.00f to Color.Black.copy(alpha = 1f - morphFraction)
+                                        )
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            isImmersive = !isImmersive
+                        }
+                ) {
+                    if (activeSong?.albumArtUri != null) {
+                        AsyncImage(
+                            model = activeSong.albumArtUri,
+                            contentDescription = activeSong.displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(NomaPrimaryContainer, NomaPrimary)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = "Cover Art",
+                                tint = NomaOnPrimary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(64.dp)
+                            )
+                        }
+                    }
+                }
+
+                // ── Bottom Content Column (unified 24dp visual rail across text, scrubber & buttons) ─
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(modifier = Modifier.weight(0.4f))
+
+                    // ── Section 3: Track Information ──────────────────────────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HorizontalMargin),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = activeSong?.displayTitle ?: "No Song Selected",
+                            fontSize = 22.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NowPlayingOnSurface,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = activeSong?.artist ?: "Unknown Artist",
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.Medium,
                             color = NowPlayingOnSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(0.5f))
-
-                // ── Section 4: Audio Signal Waveform Scrubber (isolated 10 Hz scope) ──
-                NowPlayingScrubberSection(
-                    activeSong = activeSong,
-                    isPlaying = isPlayingState,
-                    playerViewModel = playerViewModel
-                )
-
-                Spacer(modifier = Modifier.weight(0.6f))
-
-                // ── Section 5: Tactile Transport Controls (Open / Unboxed) ────────
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Far Left: Shuffle toggle (no circle ripple effect)
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                playerViewModel?.toggleShuffle()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isShuffle) Icons.Default.ShuffleOn else Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (isShuffle) NowPlayingOnSurface else NowPlayingOutline,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    // Center Left: Previous track
-                    IconButton(
-                        onClick = { playerViewModel?.skipPrevious() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipPrevious,
-                            contentDescription = "Previous Track",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-
-                    // Center Hero: Open, unboxed Play/Pause icon
-                    IconButton(
-                        onClick = { playerViewModel?.togglePlayPause() },
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlayingState) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlayingState) "Pause" else "Play",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-
-                    // Center Right: Next track
-                    IconButton(
-                        onClick = { playerViewModel?.skipNext() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = "Next Track",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-
-                    // Far Right: Repeat cycle toggle (Off -> All -> One)
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                playerViewModel?.cycleRepeatMode()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val repeatIcon = when (repeatMode) {
-                            Player.REPEAT_MODE_ONE -> Icons.Default.RepeatOne
-                            Player.REPEAT_MODE_ALL -> Icons.Default.RepeatOn
-                            else -> Icons.Default.Repeat
+                        if (!activeSong?.album.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = activeSong.album,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = NowPlayingOnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Icon(
-                            imageVector = repeatIcon,
-                            contentDescription = "Repeat",
-                            tint = if (repeatMode != Player.REPEAT_MODE_OFF) NowPlayingOnSurface else NowPlayingOutline,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(0.4f))
-
-                // ── Section 6: Centered Secondary Utility Row ─────────────────────
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Lyrics action
-                    IconButton(
-                        onClick = { showLyricsOverlay = true },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = KaraokeMicIcon,
-                            contentDescription = "Lyrics",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
 
-                    Spacer(modifier = Modifier.width(28.dp))
+                    Spacer(modifier = Modifier.weight(0.5f))
 
-                    // Queue Maker action
-                    IconButton(
-                        onClick = onOpenQueue,
-                        modifier = Modifier.size(40.dp)
+                    // ── Section 4: Audio Signal Waveform Scrubber (isolated 10 Hz scope) ──
+                    NowPlayingScrubberSection(
+                        activeSong = activeSong,
+                        isPlaying = isPlayingState,
+                        playerViewModel = playerViewModel,
+                        modifier = Modifier.padding(horizontal = HorizontalMargin)
+                    )
+
+                    Spacer(modifier = Modifier.weight(0.6f))
+
+                    // ── Section 5: Tactile Transport Controls (5 equal 48dp columns, outer glyphs on 24dp rail) ─
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = TransportRowHorizontalPadding),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = "Queue Maker",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        // Far Left: Shuffle toggle (22dp glyph flush to 24dp rail)
+                        IconButton(
+                            onClick = { playerViewModel?.toggleShuffle() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isShuffle) Icons.Default.ShuffleOn else Icons.Default.Shuffle,
+                                contentDescription = "Shuffle",
+                                tint = if (isShuffle) NowPlayingOnSurface else NowPlayingOutline,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        // Center Left: Previous track
+                        IconButton(
+                            onClick = { playerViewModel?.skipPrevious() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SkipPrevious,
+                                contentDescription = "Previous Track",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+
+                        // Center Hero: Open, unboxed Play/Pause icon
+                        IconButton(
+                            onClick = { playerViewModel?.togglePlayPause() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingState) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlayingState) "Pause" else "Play",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+
+                        // Center Right: Next track
+                        IconButton(
+                            onClick = { playerViewModel?.skipNext() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SkipNext,
+                                contentDescription = "Next Track",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+
+                        // Far Right: Repeat cycle toggle (22dp glyph flush to 24dp rail)
+                        IconButton(
+                            onClick = { playerViewModel?.cycleRepeatMode() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            val repeatIcon = when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> Icons.Default.RepeatOne
+                                Player.REPEAT_MODE_ALL -> Icons.Default.RepeatOn
+                                else -> Icons.Default.Repeat
+                            }
+                            Icon(
+                                imageVector = repeatIcon,
+                                contentDescription = "Repeat",
+                                tint = if (repeatMode != Player.REPEAT_MODE_OFF) NowPlayingOnSurface else NowPlayingOutline,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(28.dp))
+                    Spacer(modifier = Modifier.weight(0.4f))
 
-                    // Audio Output Device selector action
-                    IconButton(
-                        onClick = { showAudioOutputSheet = true },
-                        modifier = Modifier.size(40.dp)
+                    // ── Section 6: Secondary Utility Row (locked directly to Prev / Play / Next columns) ─
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = TransportRowHorizontalPadding)
+                            .padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = activeDeviceIcon,
-                            contentDescription = "Audio Output Device",
-                            tint = NowPlayingOnSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Spacer(modifier = Modifier.size(48.dp))
+
+                        // Lyrics action (aligned directly under Previous)
+                        IconButton(
+                            onClick = { showLyricsOverlay = true },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = KaraokeMicIcon,
+                                contentDescription = "Lyrics",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // Queue Maker action (aligned directly under Play/Pause)
+                        IconButton(
+                            onClick = onOpenQueue,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Queue Maker",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // Audio Output Device selector action (aligned directly under Next)
+                        IconButton(
+                            onClick = { showAudioOutputSheet = true },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = activeDeviceIcon,
+                                contentDescription = "Audio Output Device",
+                                tint = NowPlayingOnSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.size(48.dp))
                     }
                 }
             }
@@ -717,7 +718,8 @@ fun NowPlayingScreen(
 private fun NowPlayingScrubberSection(
     activeSong: Song?,
     isPlaying: Boolean,
-    playerViewModel: PlayerViewModel?
+    playerViewModel: PlayerViewModel?,
+    modifier: Modifier = Modifier
 ) {
     val progress by playerViewModel?.progress?.collectAsStateWithLifecycle() ?: remember { mutableFloatStateOf(0f) }
     val currentPosition by playerViewModel?.currentPosition?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(0L) }
@@ -732,16 +734,16 @@ private fun NowPlayingScrubberSection(
     val remMinutes = (remainingMs / 1000) / 60
     val remSeconds = (remainingMs / 1000) % 60
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         WaveformScrubber(
             song = activeSong,
             progress = progress,
             isPlaying = isPlaying,
             barCount = 52,
             barWidth = 3.dp,
-            containerHeight = 40.dp,
+            containerHeight = 32.dp,
             minBarHeight = 5.dp,
-            maxBarHeight = 36.dp,
+            maxBarHeight = 28.dp,
             playedColor = NowPlayingOnSurface,
             unplayedColor = NowPlayingOnSurface.copy(alpha = 0.20f),
             showPlayhead = false,
@@ -751,7 +753,7 @@ private fun NowPlayingScrubberSection(
             },
             onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -759,11 +761,13 @@ private fun NowPlayingScrubberSection(
             Text(
                 text = "%02d:%02d".format(elapsedMinutes, elapsedSeconds),
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 color = NowPlayingOnSurface
             )
             Text(
                 text = "-%02d:%02d".format(remMinutes, remSeconds),
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 color = NowPlayingOnSurfaceVariant
             )
         }
