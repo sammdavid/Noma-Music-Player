@@ -2,7 +2,6 @@ package com.example.noma.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.noma.data.RecommendedTrack
-import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutline
@@ -51,9 +49,12 @@ import com.example.noma.ui.theme.PlusJakartaSansFamily
 
 /**
  * Reusable inline 30-second Deezer preview track row used by:
- * - Online Discovery Search (Trending, All, Tracks)
+ * - Online Discovery Search (All, Tracks)
  * - Unified Artist Page (Online Top 5 Tracks)
  * - Unified Album Detail Page (Online Deezer Album tracklist)
+ *
+ * The play/pause toggle lives on the artwork (no separate trailing play button or
+ * visualizer); the trailing action is only the download/Acquire button.
  */
 @Composable
 fun OnlinePreviewTrackRow(
@@ -68,6 +69,7 @@ fun OnlinePreviewTrackRow(
     showArtwork: Boolean = true,
     showAlbumInSubtitle: Boolean = true,
     horizontalMargin: Dp = 20.dp,
+    alwaysDark: Boolean = false,
     onAcquire: (() -> Unit)? = null
 ) {
     val hasPreview = !track.previewUrl.isNullOrBlank()
@@ -79,11 +81,33 @@ fun OnlinePreviewTrackRow(
         }
     }
 
+    val titleColor = if (alwaysDark) CollectionAmbientOnSurface else NomaOnSurface
+    val subtitleColor = if (alwaysDark) CollectionAmbientOnSurfaceVariant else NomaOnSurfaceVariant
+    val actionTint = if (alwaysDark) CollectionAmbientOnSurfaceVariant else NomaOnSurfaceVariant
+    val indexColor = if (alwaysDark) CollectionAmbientMuted else NomaOutline
+    val rowHighlight = if (alwaysDark) CollectionAmbientCardFill else NomaPrimary.copy(alpha = 0.06f)
+    val artworkBackground = if (alwaysDark) CollectionAmbientSolidButton else NomaSurfaceContainer
+    val dividerColor = if (alwaysDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        NomaOutlineVariant.copy(alpha = 0.28f)
+    }
+    val badgeBackground = if (alwaysDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        NomaSurfaceContainer.copy(alpha = 0.7f)
+    }
+    val badgeTextColor = if (alwaysDark) {
+        CollectionAmbientOnSurfaceVariant
+    } else {
+        NomaOnSurfaceVariant.copy(alpha = 0.65f)
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isPreviewing) NomaPrimary.copy(alpha = 0.06f) else Color.Transparent)
+                .background(if (isPreviewing) rowHighlight else Color.Transparent)
                 .clickable(enabled = hasPreview, onClick = onTogglePreview)
                 .padding(horizontal = horizontalMargin, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -93,17 +117,13 @@ fun OnlinePreviewTrackRow(
                     modifier = Modifier.width(26.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    if (isPreviewing) {
-                        AnimatedEqualizerBars(isPlaying = !isBuffering, color = NomaPrimary)
-                    } else {
-                        Text(
-                            text = "$leadingIndex",
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NomaOutline
-                        )
-                    }
+                    Text(
+                        text = "$leadingIndex",
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = indexColor
+                    )
                 }
             }
 
@@ -112,7 +132,7 @@ fun OnlinePreviewTrackRow(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(NomaSurfaceContainer),
+                        .background(artworkBackground),
                     contentAlignment = Alignment.Center
                 ) {
                     if (track.coverUrl != null) {
@@ -126,9 +146,63 @@ fun OnlinePreviewTrackRow(
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = NomaOnSurfaceVariant,
+                            tint = subtitleColor,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+
+                    if (hasPreview) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Color.Black.copy(alpha = if (isPreviewing) 0.46f else 0.28f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isPreviewing && isBuffering) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                if (isPreviewing) {
+                                    val ringTrack = Color.White.copy(alpha = 0.35f)
+                                    Canvas(modifier = Modifier.size(36.dp)) {
+                                        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                        drawArc(
+                                            color = ringTrack,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f,
+                                            useCenter = false,
+                                            style = stroke
+                                        )
+                                        drawArc(
+                                            color = Color.White,
+                                            startAngle = -90f,
+                                            sweepAngle = (previewProgress.coerceIn(0f, 1f) * 360f),
+                                            useCenter = false,
+                                            style = stroke
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPreviewing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isPreviewing) "Stop preview" else "Play 30s preview",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -140,7 +214,7 @@ fun OnlinePreviewTrackRow(
                     fontFamily = PlusJakartaSansFamily,
                     fontSize = 14.sp,
                     fontWeight = if (isPreviewing) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (hasPreview) NomaOnSurface else NomaOnSurface.copy(alpha = 0.65f),
+                    color = if (hasPreview) titleColor else titleColor.copy(alpha = 0.65f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -158,13 +232,28 @@ fun OnlinePreviewTrackRow(
                     text = subtitle,
                     fontFamily = PlusJakartaSansFamily,
                     fontSize = 12.sp,
-                    color = NomaOnSurfaceVariant,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             Spacer(modifier = Modifier.width(4.dp))
+
+            if (!hasPreview) {
+                Text(
+                    text = "No preview",
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = badgeTextColor,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(badgeBackground)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
 
             if (onAcquire != null) {
                 Box(
@@ -177,99 +266,9 @@ fun OnlinePreviewTrackRow(
                     Icon(
                         imageVector = Icons.Default.Download,
                         contentDescription = "Acquire this track",
-                        tint = NomaOnSurfaceVariant,
+                        tint = actionTint,
                         modifier = Modifier.size(19.dp)
                     )
-                }
-            }
-
-            if (!hasPreview) {
-                Text(
-                    text = "No preview",
-                    fontFamily = PlusJakartaSansFamily,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NomaOnSurfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(NomaSurfaceContainer.copy(alpha = 0.7f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            } else {
-                if (isPreviewing && leadingIndex == null) {
-                    AnimatedEqualizerBars(
-                        isPlaying = !isBuffering,
-                        color = NomaPrimary,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onTogglePreview),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isPreviewing) {
-                        if (isBuffering) {
-                            CircularProgressIndicator(
-                                color = NomaOnSurface,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        } else {
-                            val trackColor = NomaOutlineVariant.copy(alpha = 0.35f)
-                            val arcColor = NomaOnSurface
-                            Canvas(modifier = Modifier.size(36.dp)) {
-                                val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-                                drawArc(
-                                    color = trackColor,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = stroke
-                                )
-                                drawArc(
-                                    color = arcColor,
-                                    startAngle = -90f,
-                                    sweepAngle = (previewProgress.coerceIn(0f, 1f) * 360f),
-                                    useCenter = false,
-                                    style = stroke
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(NomaOnSurface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Pause,
-                                contentDescription = "Stop preview",
-                                tint = NomaOnPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(NomaSurfaceContainer)
-                                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.35f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "Play 30s preview",
-                                tint = NomaOnSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -280,7 +279,7 @@ fun OnlinePreviewTrackRow(
                     .fillMaxWidth()
                     .padding(horizontal = horizontalMargin)
                     .height(0.6.dp)
-                    .background(NomaOutlineVariant.copy(alpha = 0.28f))
+                    .background(dividerColor)
             )
         }
     }

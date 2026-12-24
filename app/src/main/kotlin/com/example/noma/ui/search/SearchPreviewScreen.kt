@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,6 +71,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.noma.NomaScreen
@@ -75,14 +81,16 @@ import com.example.noma.data.DeezerAlbumSummary
 import com.example.noma.data.DeezerArtistSummary
 import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.DeezerSearchAllResult
+import com.example.noma.data.OnlineSearchHistoryRepository
 import com.example.noma.data.RecommendedTrack
+import com.example.noma.data.SearchHistoryItem
+import com.example.noma.data.SearchHistoryType
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
-import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaOnSurface
 import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutlineVariant
@@ -123,10 +131,20 @@ fun SearchPreviewScreen(
     var selectedTab by rememberSaveable { mutableStateOf(OnlineSearchTab.ALL) }
     var immediateTrigger by remember { mutableIntStateOf(0) }
 
-    // Empty-state data: local recent queries + trending chart
-    var recentSearches by remember { mutableStateOf(DeezerDiscoveryRepository.getRecentSearches(context)) }
-    var trendingTracks by remember { mutableStateOf(DeezerDiscoveryRepository.getCachedTrendingTracks() ?: emptyList()) }
-    var isLoadingTrending by remember { mutableStateOf(trendingTracks.isEmpty()) }
+    // Empty-state data: recently viewed artists, albums and tracks (persisted locally)
+    var historyItems by remember {
+        mutableStateOf(OnlineSearchHistoryRepository.getRecentItems(context))
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                historyItems = OnlineSearchHistoryRepository.getRecentItems(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Search results per mode
     var allResult by remember { mutableStateOf<DeezerSearchAllResult?>(null) }
@@ -144,15 +162,6 @@ fun SearchPreviewScreen(
     DisposableEffect(Unit) {
         onDispose {
             playerViewModel?.stopPreview()
-        }
-    }
-
-    // Load Trending Tracks once on initial empty state
-    LaunchedEffect(Unit) {
-        if (trendingTracks.isEmpty()) {
-            isLoadingTrending = true
-            trendingTracks = DeezerDiscoveryRepository.getTrendingTracks(limit = 15)
-            isLoadingTrending = false
         }
     }
 
@@ -218,33 +227,21 @@ fun SearchPreviewScreen(
             OnlineSearchTab.ALL -> {
                 val res = DeezerDiscoveryRepository.searchAll(trimmed)
                 allResult = res
-                if (res.tracks.isNotEmpty() || res.artists.isNotEmpty() || res.albums.isNotEmpty()) {
-                    recentSearches = DeezerDiscoveryRepository.addRecentSearch(context, trimmed)
-                }
             }
             OnlineSearchTab.TRACKS -> {
                 val page = DeezerDiscoveryRepository.searchTracksPage(trimmed, index = 0, limit = 20)
                 pagedTracks = page.items
                 tracksNextIndex = page.nextIndex
-                if (page.items.isNotEmpty()) {
-                    recentSearches = DeezerDiscoveryRepository.addRecentSearch(context, trimmed)
-                }
             }
             OnlineSearchTab.ALBUMS -> {
                 val page = DeezerDiscoveryRepository.searchAlbumsPage(trimmed, index = 0, limit = 20)
                 pagedAlbums = page.items
                 albumsNextIndex = page.nextIndex
-                if (page.items.isNotEmpty()) {
-                    recentSearches = DeezerDiscoveryRepository.addRecentSearch(context, trimmed)
-                }
             }
             OnlineSearchTab.ARTISTS -> {
                 val page = DeezerDiscoveryRepository.searchArtistsPage(trimmed, index = 0, limit = 20)
                 pagedArtists = page.items
                 artistsNextIndex = page.nextIndex
-                if (page.items.isNotEmpty()) {
-                    recentSearches = DeezerDiscoveryRepository.addRecentSearch(context, trimmed)
-                }
             }
         }
         isSearching = false
@@ -394,42 +391,36 @@ fun SearchPreviewScreen(
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = SearchHorizontalMargin),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(22.dp)
                         ) {
                             OnlineSearchTab.entries.forEach { tab ->
                                 val isSelected = selectedTab == tab
-                                val chipBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-                                    Color.Black.copy(alpha = 0.08f)
-                                } else {
-                                    NomaOutlineVariant.copy(alpha = 0.35f)
-                                }
-                                Box(
+                                Column(
                                     modifier = Modifier
-                                        .then(
-                                            if (!isSelected) Modifier.nomaLightShadow(CircleShape, elevation = 2.dp)
-                                            else Modifier
-                                        )
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) NomaOnSurface else NomaCardSurface)
-                                        .border(
-                                            width = if (currentNomaThemeMode == NomaThemeMode.LIGHT) 0.75.dp else 1.dp,
-                                            color = if (isSelected) Color.Transparent else chipBorder,
-                                            shape = CircleShape
-                                        )
+                                        .width(IntrinsicSize.Max)
                                         .clickable {
                                             if (selectedTab != tab) {
                                                 selectedTab = tab
                                                 immediateTrigger++
                                             }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                                        .padding(top = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
                                         text = tab.label,
                                         fontFamily = PlusJakartaSansFamily,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (isSelected) NomaOnPrimary else NomaOnSurfaceVariant
+                                        color = if (isSelected) NomaOnSurface else NomaOnSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.dp)
+                                            .background(if (isSelected) NomaOnSurface else Color.Transparent)
                                     )
                                 }
                             }
@@ -440,171 +431,107 @@ fun SearchPreviewScreen(
                 }
             }
 
-            // ── EMPTY STATE: Recent Online Searches + Trending Tracks ────────
+            // ── EMPTY STATE: Last Viewed Artists, Albums & Tracks ────────────
             if (trimmedQuery.isEmpty()) {
-                if (recentSearches.isNotEmpty()) {
-                    item(key = "recent_searches_section") {
-                        Column(
+                if (historyItems.isNotEmpty()) {
+                    item(key = "history_header") {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = SearchHorizontalMargin)
+                                .padding(horizontal = SearchHorizontalMargin),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Recent Searches",
-                                    fontFamily = PlusJakartaSansFamily,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NomaOnSurface
-                                )
-                                Text(
-                                    text = "Clear",
-                                    fontFamily = PlusJakartaSansFamily,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NomaOnSurfaceVariant,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            recentSearches = DeezerDiscoveryRepository.clearRecentSearches(context)
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(recentSearches, key = { "recent_$it" }) { recentQuery ->
-                                    val recentBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-                                        Color.Black.copy(alpha = 0.08f)
-                                    } else {
-                                        NomaOutlineVariant.copy(alpha = 0.35f)
+                            Text(
+                                text = "Recently Viewed",
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NomaOnSurface
+                            )
+                            Text(
+                                text = "Clear",
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = NomaOnSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        historyItems = OnlineSearchHistoryRepository.clear(context)
                                     }
-                                    Row(
-                                        modifier = Modifier
-                                            .nomaLightShadow(CircleShape, elevation = 2.dp)
-                                            .clip(CircleShape)
-                                            .background(NomaCardSurface)
-                                            .border(0.75.dp, recentBorder, CircleShape)
-                                            .clickable {
-                                                query = recentQuery
-                                                immediateTrigger++
-                                                keyboardController?.hide()
-                                            }
-                                            .padding(start = 11.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.History,
-                                            contentDescription = null,
-                                            tint = NomaOnSurfaceVariant,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = recentQuery,
-                                            fontFamily = PlusJakartaSansFamily,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = NomaOnSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Remove",
-                                            tint = NomaOnSurfaceVariant.copy(alpha = 0.75f),
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    recentSearches = DeezerDiscoveryRepository.removeRecentSearch(context, recentQuery)
-                                                }
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(22.dp))
-                        }
-                    }
-                }
-
-                item(key = "trending_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SearchHorizontalMargin),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Trending Tracks",
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NomaOnSurface
-                        )
-                        Text(
-                            text = "30s previews",
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 11.5.sp,
-                            color = NomaOnSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                if (isLoadingTrending) {
-                    item(key = "trending_loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                color = NomaOnSurface,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(24.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                } else if (trendingTracks.isEmpty()) {
-                    item(key = "trending_empty") {
-                        Text(
-                            text = "Connect to the internet to browse trending tracks.",
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 12.5.sp,
-                            color = NomaOnSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = SearchHorizontalMargin, vertical = 20.dp)
+                    items(
+                        items = historyItems,
+                        key = { item -> "history_${item.type.name}_${item.id}" }
+                    ) { item ->
+                        OnlineHistoryRow(
+                            item = item,
+                            showDivider = item != historyItems.last(),
+                            onClick = {
+                                keyboardController?.hide()
+                                when (item.type) {
+                                    SearchHistoryType.ARTIST -> onNavigate(
+                                        NomaScreen.Artist(
+                                            name = item.title,
+                                            deezerArtistId = item.id
+                                        )
+                                    )
+                                    SearchHistoryType.ALBUM -> onNavigate(
+                                        NomaScreen.Album(
+                                            name = item.title,
+                                            deezerAlbumId = item.id
+                                        )
+                                    )
+                                    SearchHistoryType.TRACK -> onNavigate(
+                                        NomaScreen.Acquire(
+                                            deezerTrackId = item.id,
+                                            title = item.title,
+                                            artist = item.artist,
+                                            album = item.album,
+                                            durationSec = item.durationSec,
+                                            coverUrl = item.coverUrl
+                                        )
+                                    )
+                                }
+                            }
                         )
                     }
                 } else {
-                    itemsIndexed(
-                        items = trendingTracks,
-                        key = { idx, t -> "trending_${t.id}_$idx" }
-                    ) { idx, track ->
-                        val isPreviewing = previewTrackId == track.id
-                        val isNextPreviewing = idx < trendingTracks.lastIndex && previewTrackId == trendingTracks[idx + 1].id
-                        OnlinePreviewTrackRow(
-                            track = track,
-                            isPreviewing = isPreviewing,
-                            previewProgress = if (isPreviewing) previewProgress else 0f,
-                            isBuffering = isPreviewing && isPreviewBuffering,
-                            showDivider = idx < trendingTracks.lastIndex && !isPreviewing && !isNextPreviewing,
-                            leadingIndex = idx + 1,
-                            showAlbumInSubtitle = false,
-                            onTogglePreview = { playerViewModel?.togglePreview(track) },
-                            onAcquire = {
-                                keyboardController?.hide()
-                                onNavigate(track.toAcquireScreen())
-                            }
-                        )
+                    item(key = "history_empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SearchHorizontalMargin, vertical = 42.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = NomaOnSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "No recently viewed music yet",
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NomaOnSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Search for an artist, album, or track and it will appear here.",
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 12.sp,
+                                color = NomaOnSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else if (isSearching) {
@@ -654,6 +581,7 @@ fun SearchPreviewScreen(
                                                     artist = artist,
                                                     onClick = {
                                                         keyboardController?.hide()
+                                                        OnlineSearchHistoryRepository.recordArtist(context, artist)
                                                         onNavigate(
                                                             NomaScreen.Artist(
                                                                 name = artist.name,
@@ -695,9 +623,13 @@ fun SearchPreviewScreen(
                                         previewProgress = if (isPreviewing) previewProgress else 0f,
                                         isBuffering = isPreviewing && isPreviewBuffering,
                                         showDivider = idx < cappedTracks.lastIndex && !isPreviewing && !isNextPreviewing,
-                                        onTogglePreview = { playerViewModel?.togglePreview(track) },
+                                        onTogglePreview = {
+                                            historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
+                                            playerViewModel?.togglePreview(track)
+                                        },
                                         onAcquire = {
                                             keyboardController?.hide()
+                                            historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
                                             onNavigate(track.toAcquireScreen())
                                         }
                                     )
@@ -729,6 +661,7 @@ fun SearchPreviewScreen(
                                                     album = album,
                                                     onClick = {
                                                         keyboardController?.hide()
+                                                        OnlineSearchHistoryRepository.recordAlbum(context, album)
                                                         onNavigate(
                                                             NomaScreen.Album(
                                                                 name = album.title,
@@ -761,9 +694,13 @@ fun SearchPreviewScreen(
                                     previewProgress = if (isPreviewing) previewProgress else 0f,
                                     isBuffering = isPreviewing && isPreviewBuffering,
                                     showDivider = idx < pagedTracks.lastIndex && !isPreviewing && !isNextPreviewing,
-                                    onTogglePreview = { playerViewModel?.togglePreview(track) },
+                                    onTogglePreview = {
+                                        historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
+                                        playerViewModel?.togglePreview(track)
+                                    },
                                     onAcquire = {
                                         keyboardController?.hide()
+                                        historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
                                         onNavigate(track.toAcquireScreen())
                                     }
                                 )
@@ -792,6 +729,7 @@ fun SearchPreviewScreen(
                                     showDivider = idx < pagedAlbums.lastIndex,
                                     onClick = {
                                         keyboardController?.hide()
+                                        OnlineSearchHistoryRepository.recordAlbum(context, album)
                                         onNavigate(
                                             NomaScreen.Album(
                                                 name = album.title,
@@ -825,6 +763,7 @@ fun SearchPreviewScreen(
                                     showDivider = idx < pagedArtists.lastIndex,
                                     onClick = {
                                         keyboardController?.hide()
+                                        OnlineSearchHistoryRepository.recordArtist(context, artist)
                                         onNavigate(
                                             NomaScreen.Artist(
                                                 name = artist.name,
@@ -881,6 +820,100 @@ private fun DiscoverySectionHeader(
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnlineHistoryRow(
+    item: SearchHistoryItem,
+    showDivider: Boolean,
+    onClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = SearchHorizontalMargin, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(if (item.type == SearchHistoryType.ARTIST) CircleShape else RoundedCornerShape(10.dp))
+                    .background(NomaSurfaceContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.coverUrl != null) {
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = when (item.type) {
+                            SearchHistoryType.ARTIST -> Icons.Default.Person
+                            SearchHistoryType.ALBUM -> Icons.Default.Album
+                            SearchHistoryType.TRACK -> Icons.Default.MusicNote
+                        },
+                        contentDescription = null,
+                        tint = NomaOnSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NomaOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val subtitle = buildList {
+                    when (item.type) {
+                        SearchHistoryType.ARTIST -> add("Artist")
+                        SearchHistoryType.ALBUM -> {
+                            add("Album")
+                            if (item.artist.isNotBlank()) add(item.artist)
+                        }
+                        SearchHistoryType.TRACK -> {
+                            add("Track")
+                            if (item.artist.isNotBlank()) add(item.artist)
+                        }
+                    }
+                }.joinToString(" · ")
+                Text(
+                    text = subtitle,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 12.sp,
+                    color = NomaOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = NomaOnSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SearchHorizontalMargin)
+                    .height(0.6.dp)
+                    .background(NomaOutlineVariant.copy(alpha = 0.28f))
             )
         }
     }

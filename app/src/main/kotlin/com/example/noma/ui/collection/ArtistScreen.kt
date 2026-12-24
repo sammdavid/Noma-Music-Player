@@ -70,6 +70,7 @@ import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.NomaScreen
 import com.example.noma.data.MediaSource
+import com.example.noma.data.OnlineSearchHistoryRepository
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
@@ -753,8 +754,15 @@ fun ArtistScreen(
                         leadingIndex = index + 1,
                         showAlbumInSubtitle = true,
                         horizontalMargin = ArtistHorizontalMargin,
-                        onTogglePreview = { playerViewModel?.togglePreview(track) },
-                        onAcquire = { onAcquire(track.toAcquireScreen()) }
+                        alwaysDark = true,
+                        onTogglePreview = {
+                            OnlineSearchHistoryRepository.recordTrack(context, track)
+                            playerViewModel?.togglePreview(track)
+                        },
+                        onAcquire = {
+                            OnlineSearchHistoryRepository.recordTrack(context, track)
+                            onAcquire(track.toAcquireScreen())
+                        }
                     )
                 }
 

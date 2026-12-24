@@ -1547,16 +1547,12 @@ private fun RecommendedTrackRow(
                 modifier = Modifier.width(24.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (isPreviewing) {
-                    AnimatedEqualizerBars(isPlaying = true, color = Color.White)
-                } else {
-                    Text(
-                        text = "${index + 1}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CollectionAmbientMuted
-                    )
-                }
+                Text(
+                    text = "${index + 1}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CollectionAmbientMuted
+                )
             }
             Box(
                 modifier = Modifier

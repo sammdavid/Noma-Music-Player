@@ -74,6 +74,7 @@ import com.example.noma.NomaScreen
 import com.example.noma.data.DeezerAlbumDetail
 import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.MediaSource
+import com.example.noma.data.OnlineSearchHistoryRepository
 import com.example.noma.ui.acquire.toAcquireScreen
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
@@ -101,8 +102,6 @@ import com.example.noma.ui.components.rememberCollectionCollapseFraction
 import com.example.noma.ui.theme.NomaBackground
 import com.example.noma.ui.theme.NomaCardSurface
 import com.example.noma.ui.theme.NomaOnPrimary
-import com.example.noma.ui.theme.NomaOnSurface
-import com.example.noma.ui.theme.NomaOnSurfaceVariant
 import com.example.noma.ui.theme.NomaOutline
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaThemeMode
@@ -205,6 +204,13 @@ fun AlbumScreen(
             ""
         }
     }
+    val yearLabel = remember(albumSongs, deezerAlbum, isOnline) {
+        if (isOnline) {
+            extractReleaseYear(deezerAlbum?.releaseDate).orEmpty()
+        } else {
+            albumSongs.firstNotNullOfOrNull { it.year }?.toString().orEmpty()
+        }
+    }
     val isAlbumActive = !isOnline && currentSong != null && albumSongs.any { it.id == currentSong?.id }
     val isAlbumPlaying = isAlbumActive && isPlaying
 
@@ -263,7 +269,7 @@ fun AlbumScreen(
                         .padding(horizontal = HorizontalMargin)
                 ) {
                     Text(
-                        text = if (isOnline) "${deezerAlbum?.recordType ?: "Album"} · Deezer" else "Album",
+                        text = if (isOnline) (deezerAlbum?.recordType ?: "Album") else "Album",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = CollectionAmbientOnSurfaceVariant
@@ -297,6 +303,15 @@ fun AlbumScreen(
                             }
                         )
                     }
+                    if (yearLabel.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = yearLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CollectionAmbientOnSurfaceVariant
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     val trackCount = if (isOnline) onlineTracks.size else albumSongs.size
                     val metaSummary = buildList {
@@ -305,9 +320,6 @@ fun AlbumScreen(
                         }
                         if (durationLabel.isNotBlank()) {
                             add(durationLabel)
-                        }
-                        if (isOnline && !deezerAlbum?.releaseDate.isNullOrBlank()) {
-                            extractReleaseYear(deezerAlbum?.releaseDate)?.let { add(it) }
                         }
                     }.joinToString("  ·  ")
                     if (metaSummary.isNotBlank()) {
@@ -414,7 +426,7 @@ fun AlbumScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
-                                color = NomaOnSurface,
+                                color = CollectionAmbientOnSurface,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(26.dp)
                             )
@@ -434,11 +446,18 @@ fun AlbumScreen(
                             isBuffering = isPreviewing && isPreviewBuffering,
                             showDivider = index < onlineTracks.lastIndex && !isPreviewing && !isNextPreviewing,
                             leadingIndex = index + 1,
-                            showArtwork = false,
+                            showArtwork = true,
                             showAlbumInSubtitle = false,
                             horizontalMargin = HorizontalMargin,
-                            onTogglePreview = { playerViewModel?.togglePreview(track) },
-                            onAcquire = { onNavigate(track.toAcquireScreen()) }
+                            alwaysDark = true,
+                            onTogglePreview = {
+                                OnlineSearchHistoryRepository.recordTrack(context, track)
+                                playerViewModel?.togglePreview(track)
+                            },
+                            onAcquire = {
+                                OnlineSearchHistoryRepository.recordTrack(context, track)
+                                onNavigate(track.toAcquireScreen())
+                            }
                         )
                     }
                 }
