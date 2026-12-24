@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.derivedStateOf
@@ -64,9 +65,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.example.noma.data.MediaSource
-import com.example.noma.data.acquire.AcquireTarget
 import com.example.noma.player.PlayerViewModel
-import com.example.noma.ui.acquire.AcquireScreen
+import com.example.noma.ui.acquire.DownloadQueueScreen
 import com.example.noma.ui.collection.AlbumScreen
 import com.example.noma.ui.collection.ArtistScreen
 import com.example.noma.ui.collection.PlaylistScreen
@@ -91,13 +91,15 @@ private fun tabOrder(screen: NomaScreen): Int = when (screen) {
     NomaScreen.Search -> 1
     NomaScreen.Library -> 2
     NomaScreen.Profile, NomaScreen.Settings -> 3
-    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.Acquire -> 4
+    is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.DownloadQueue -> 4
     NomaScreen.NowPlaying -> 5
 }
 
 @Composable
 fun MainNavigation(
-    playerViewModel: PlayerViewModel = viewModel()
+    playerViewModel: PlayerViewModel = viewModel(),
+    openDownloadQueueRequest: Boolean = false,
+    onDownloadQueueRequestHandled: () -> Unit = {}
 ) {
     val backStack = rememberNavBackStack(NomaScreen.Home)
     var isNowPlayingOpen by remember { mutableStateOf(false) }
@@ -201,7 +203,7 @@ fun MainNavigation(
             is NomaScreen.NowPlaying -> {
                 isNowPlayingOpen = true
             }
-            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.Acquire -> {
+            is NomaScreen.Album, is NomaScreen.Playlist, is NomaScreen.Artist, is NomaScreen.MetadataUtility, is NomaScreen.QueueMaker, is NomaScreen.Equalizer, is NomaScreen.DownloadQueue -> {
                 lastDetailScreen = screen
                 if (detailStack.lastOrNull() != screen) {
                     detailStack.add(screen)
@@ -218,6 +220,15 @@ fun MainNavigation(
                     }
                 }
             }
+        }
+    }
+
+    // Notification / external request to open the Download Queue (works after onboarding too)
+    LaunchedEffect(openDownloadQueueRequest) {
+        if (openDownloadQueueRequest) {
+            isNowPlayingOpen = false
+            navigateTo(NomaScreen.DownloadQueue)
+            onDownloadQueueRequestHandled()
         }
     }
 
@@ -358,6 +369,35 @@ fun MainNavigation(
                         }
                     }
                 }
+                AnimatedVisibility(
+                    visible = currentScreen is NomaScreen.Search,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable { navigateTo(NomaScreen.DownloadQueue) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(NomaSurfaceContainer)
+                                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Download queue",
+                                tint = NomaOnSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
         )
 
@@ -488,19 +528,10 @@ fun MainNavigation(
                             onBack = { popDetailScreen() }
                         )
                     }
-                    is NomaScreen.Acquire -> {
-                        AcquireScreen(
-                            target = AcquireTarget(
-                                deezerTrackId = detail.deezerTrackId,
-                                title = detail.title,
-                                artist = detail.artist,
-                                album = detail.album,
-                                durationSec = detail.durationSec,
-                                coverUrl = detail.coverUrl
-                            ),
+                    is NomaScreen.DownloadQueue -> {
+                        DownloadQueueScreen(
                             onBack = { popDetailScreen() },
-                            playerViewModel = playerViewModel,
-                            onOpenNowPlaying = { isNowPlayingOpen = true }
+                            playerViewModel = playerViewModel
                         )
                     }
                     else -> Unit

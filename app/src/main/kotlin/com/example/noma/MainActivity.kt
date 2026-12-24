@@ -1,6 +1,7 @@
 package com.example.noma
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.noma.data.AppUpdateChecker
 import com.example.noma.data.UpdateCheckResult
 import com.example.noma.player.PlayerViewModel
+import com.example.noma.service.AcquisitionService
 import com.example.noma.ui.components.AppUpdateDialog
 import com.example.noma.ui.onboarding.OnboardingScreen
 import com.example.noma.ui.theme.NomaTheme
@@ -37,6 +39,9 @@ class MainActivity : ComponentActivity() {
 
     /** App-scoped player ViewModel — survives navigation and configuration changes. */
     val playerViewModel: PlayerViewModel by viewModels()
+
+    /** Set when a download notification was tapped; consumed by MainNavigation. */
+    private var openDownloadQueueRequest by mutableStateOf(false)
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -56,6 +61,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (consumeDownloadQueueIntent(intent)) {
+            openDownloadQueueRequest = true
+        }
         if (hasPermission(audioPermission)) {
             playerViewModel.loadSongs()
         }
@@ -102,7 +110,11 @@ class MainActivity : ComponentActivity() {
                             label = "RootOnboardingTransition"
                         ) { completed ->
                             if (completed) {
-                                MainNavigation(playerViewModel = playerViewModel)
+                                MainNavigation(
+                                    playerViewModel = playerViewModel,
+                                    openDownloadQueueRequest = openDownloadQueueRequest,
+                                    onDownloadQueueRequestHandled = { openDownloadQueueRequest = false }
+                                )
                             } else {
                                 OnboardingScreen(
                                     onAudioPermissionGranted = { playerViewModel.loadSongs() },
@@ -127,6 +139,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (consumeDownloadQueueIntent(intent)) {
+            openDownloadQueueRequest = true
+        }
+    }
+
+    private fun consumeDownloadQueueIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val wantsDownloadQueue =
+            intent.action == AcquisitionService.ACTION_OPEN_DOWNLOAD_QUEUE ||
+                intent.getBooleanExtra(AcquisitionService.EXTRA_OPEN_DOWNLOAD_QUEUE, false)
+        if (wantsDownloadQueue) {
+            intent.removeExtra(AcquisitionService.EXTRA_OPEN_DOWNLOAD_QUEUE)
+            intent.action = null
+        }
+        return wantsDownloadQueue
     }
 
     private fun hasPermission(permission: String): Boolean =

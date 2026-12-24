@@ -42,12 +42,5 @@ sealed interface NomaScreen : NavKey {
     data object Equalizer : NomaScreen
 
     @Serializable
-    data class Acquire(
-        val deezerTrackId: Long,
-        val title: String,
-        val artist: String,
-        val album: String = "",
-        val durationSec: Int = 0,
-        val coverUrl: String? = null
-    ) : NomaScreen
+    data object DownloadQueue : NomaScreen
 }

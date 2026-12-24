@@ -71,7 +71,7 @@ import com.example.noma.data.EmbeddedMetadataCache
 import com.example.noma.NomaScreen
 import com.example.noma.data.MediaSource
 import com.example.noma.data.OnlineSearchHistoryRepository
-import com.example.noma.ui.acquire.toAcquireScreen
+import com.example.noma.ui.acquire.toDownloadQueue
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
@@ -154,7 +154,7 @@ fun ArtistScreen(
     playerViewModel: PlayerViewModel? = null,
     source: MediaSource = MediaSource.LOCAL,
     deezerArtistId: Long? = null,
-    onAcquire: (NomaScreen.Acquire) -> Unit = {}
+    onAcquire: (NomaScreen) -> Unit = {}
 ) {
     val context = LocalContext.current
     val isOnline = source == MediaSource.DEEZER && deezerArtistId != null
@@ -761,7 +761,7 @@ fun ArtistScreen(
                         },
                         onAcquire = {
                             OnlineSearchHistoryRepository.recordTrack(context, track)
-                            onAcquire(track.toAcquireScreen())
+                            onAcquire(track.toDownloadQueue(context))
                         }
                     )
                 }

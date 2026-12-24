@@ -6,6 +6,7 @@ import com.example.noma.service.AcquisitionService
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,10 +14,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
-/** Everything the Acquire screen needs to render, owned by [AcquisitionManager]. */
+/**
+ * @deprecated Legacy single-item state kept for existing callback tests and service callbacks.
+ * The Download Queue is driven by [AcquisitionManager.queue].
+ */
 sealed interface AcquireState {
     data object Idle : AcquireState
     data class Searching(val target: AcquireTarget) : AcquireState
@@ -51,9 +57,8 @@ sealed interface AcquireState {
 }
 
 /**
- * App-scoped coordinator for the Deezer → candidate → yt-dlp acquisition workflow.
- * Candidate search runs here; the actual download/import runs in [AcquisitionService]
- * (foreground) and reports progress back through the `on*` callbacks below.
+ * App-scoped coordinator for the Download Queue: enqueueing Deezer tracks, finding sources
+ * with yt-dlp, and running one foreground acquisition at a time in [AcquisitionService].
  */
 object AcquisitionManager {
 
@@ -64,6 +69,12 @@ object AcquisitionManager {
     const val JOB_PROCESS_ID = "noma-acquire-job"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val nextItemId = AtomicLong(1L)
+
+    private val _queue = MutableStateFlow<List<DownloadQueueItem>>(emptyList())
+
+    /** Active, queued, failed, needs-source, and completed rows in the Download Queue. */
+    val queue: StateFlow<List<DownloadQueueItem>> = _queue.asStateFlow()
 
     private val _state = MutableStateFlow<AcquireState>(AcquireState.Idle)
     val state: StateFlow<AcquireState> = _state.asStateFlow()
@@ -73,8 +84,11 @@ object AcquisitionManager {
     /** Non-null while a download is waiting for the user to allow mobile data. */
     val pendingMetered: StateFlow<MeteredDownloadRequest?> = _pendingMetered.asStateFlow()
 
-    private var searchJob: Job? = null
-    private var searchGeneration = 0L
+    private var workerJob: Job? = null
+    private var activeItemId: String? = null
+    private var activeJob: AcquisitionJob? = null
+    private var activeCompletion: CompletableDeferred<Unit>? = null
+    private var meteredDecision: CompletableDeferred<Boolean>? = null
 
     @Volatile
     private var cancelRequested = false
@@ -111,156 +125,272 @@ object AcquisitionManager {
             .apply()
     }
 
-    // ── Candidate search ──────────────────────────────────────────────────────
+    // ── Download Queue ────────────────────────────────────────────────────────
 
-    fun search(context: Context, target: AcquireTarget) {
-        val ctx = context.applicationContext
-        searchJob?.cancel()
-        AudioSourceRepository.cancelSearch()
-        _pendingMetered.value = null
-        val generation = ++searchGeneration
-        _state.value = AcquireState.Searching(target)
-        searchJob = scope.launch {
-            var existingSongId: Long? = null
-            try {
-                existingSongId = runCatching { LibraryImporter.findExistingTrack(ctx, target)?.id }.getOrNull()
-                val raw = AudioSourceRepository.searchCandidates(ctx, target)
-                val ranked = TrackMatcher.rank(target, raw)
-                if (isCurrentSearch(target, generation)) {
-                    when {
-                        existingSongId != null -> {
-                            _state.value = AcquireState.AlreadyInLibrary(target, existingSongId)
-                        }
-                        ranked.isEmpty() -> {
-                            _state.value = AcquireState.NoCandidates(target, existingSongId)
-                        }
-                        else -> {
-                            val auto = TrackMatcher.pickAutoCandidate(target, ranked)
-                            if (auto == null) {
-                                _state.value = AcquireState.Candidates(target, ranked, existingSongId)
-                            } else {
-                                val format = preferredFormat(ctx)
-                                if (AcquireNetworkPolicy.shouldWarn(
-                                        allowMobileData = isMobileDataAllowed(ctx),
-                                        isMetered = AcquireNetworkPolicy.isOnMeteredNetwork(ctx)
-                                    )
-                                ) {
-                                    // Keep the manual list underneath the warning so cancelling
-                                    // still leaves the user with a way to pick a source.
-                                    _state.value = AcquireState.Candidates(target, ranked, existingSongId)
-                                    _pendingMetered.value = MeteredDownloadRequest(target, auto.candidate, format)
-                                } else {
-                                    startAcquireNow(ctx, target, auto.candidate, format)
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Throwable) {
-                if (AudioSourceRepository.isCancellation(e)) {
-                    // Killed on purpose (new search / screen closed): leave the state to the caller.
-                    return@launch
-                }
-                Log.w(TAG, "Candidate search failed", e)
-                if (isCurrentSearch(target, generation)) {
-                    _state.value = AcquireState.SearchFailed(
-                        target = target,
-                        message = AudioSourceRepository.describeError(e)
+    /**
+     * Adds [target] to the Download Queue (or returns the existing row if it is already
+     * queued/active) and kicks off sequential processing.
+     */
+    fun enqueue(context: Context, target: AcquireTarget): String {
+        val appContext = context.applicationContext
+        val existing = _queue.value.firstOrNull { it.target.deezerTrackId == target.deezerTrackId }
+        if (existing != null) {
+            ensureWorker(appContext)
+            return existing.id
+        }
+        val item = DownloadQueueItem(
+            id = "${target.deezerTrackId}-${nextItemId.getAndIncrement()}",
+            target = target,
+            status = DownloadItemStatus.Queued
+        )
+        _queue.update { it + item }
+        ensureWorker(appContext)
+        return item.id
+    }
+
+    /** User picked a manual fallback source/format for a row waiting on [DownloadItemStatus.NeedsSource]. */
+    fun chooseSource(
+        context: Context,
+        itemId: String,
+        candidate: AudioCandidate,
+        format: AudioFormatPreference
+    ) {
+        val appContext = context.applicationContext
+        setPreferredFormat(appContext, format)
+        _queue.update { list ->
+            list.map { item ->
+                if (item.id == itemId && item.status is DownloadItemStatus.NeedsSource) {
+                    item.copy(
+                        status = DownloadItemStatus.Queued,
+                        selectedCandidate = candidate,
+                        selectedFormat = format
                     )
+                } else {
+                    item
+                }
+            }
+        }
+        ensureWorker(appContext)
+    }
+
+    /** Cancels/removes one queue row (active, queued, failed, or awaiting source). */
+    fun cancelItem(context: Context, itemId: String) {
+        val item = _queue.value.firstOrNull { it.id == itemId } ?: return
+        val appContext = context.applicationContext
+        if (_pendingMetered.value?.itemId == itemId) {
+            _pendingMetered.value = null
+            val decision = meteredDecision
+            meteredDecision = null
+            decision?.complete(false)
+        }
+        if (item.status is DownloadItemStatus.Active && activeItemId == itemId) {
+            if (activeJob != null) {
+                requestCancel()
+                AcquisitionService.cancel(appContext)
+            } else {
+                AudioSourceRepository.cancelSearch()
+            }
+        }
+        removeItem(itemId)
+    }
+
+    /** Removes every completed row from the queue. Downloaded files stay in the library. */
+    fun clearCompleted() {
+        _queue.update { list -> list.filterNot { it.status is DownloadItemStatus.Completed } }
+    }
+
+    private fun updateItem(id: String, transform: (DownloadQueueItem) -> DownloadQueueItem) {
+        _queue.update { list ->
+            list.map { item -> if (item.id == id) transform(item) else item }
+        }
+    }
+
+    private fun removeItem(id: String) {
+        _queue.update { list -> list.filterNot { it.id == id } }
+    }
+
+    @Synchronized
+    private fun ensureWorker(context: Context) {
+        if (workerJob?.isActive == true) return
+        val appContext = context.applicationContext
+        workerJob = scope.launch { processQueue(appContext) }
+    }
+
+    private suspend fun processQueue(context: Context) {
+        try {
+            while (true) {
+                val next = _queue.value.firstOrNull { it.status is DownloadItemStatus.Queued } ?: break
+                processItem(context, next.id)
+            }
+        } finally {
+            synchronized(this) {
+                workerJob = null
+                if (_queue.value.any { it.status is DownloadItemStatus.Queued }) {
+                    workerJob = scope.launch { processQueue(context) }
                 }
             }
         }
     }
 
-    fun cancelSearch() {
-        searchGeneration++
-        searchJob?.cancel()
-        searchJob = null
-        AudioSourceRepository.cancelSearch()
-        _pendingMetered.value = null
-        if (_state.value is AcquireState.Searching) {
-            _state.value = AcquireState.Idle
-        }
-    }
+    private suspend fun processItem(context: Context, itemId: String) {
+        val appContext = context.applicationContext
+        val initial = _queue.value.firstOrNull { it.id == itemId } ?: return
+        if (initial.status !is DownloadItemStatus.Queued) return
+        activeItemId = itemId
+        try {
+            if (initial.selectedCandidate == null) {
+                val existingId = runCatching {
+                    LibraryImporter.findExistingTrack(appContext, initial.target)?.id
+                }.getOrNull()
+                if (_queue.value.none { it.id == itemId }) return
+                if (existingId != null) {
+                    val display = "${initial.target.artist} - ${initial.target.title}"
+                    updateItem(itemId) {
+                        it.copy(
+                            status = DownloadItemStatus.Completed(
+                                songId = existingId,
+                                displayTitle = display,
+                                alreadyInLibrary = true
+                            )
+                        )
+                    }
+                    return
+                }
 
-    /** Called when the screen is disposed: stop a pending search and clear finished states. */
-    fun clearIfNotAcquiring() {
-        if (_state.value is AcquireState.Acquiring) return
-        cancelSearch()
-        _state.value = AcquireState.Idle
-    }
+                updateItem(itemId) {
+                    it.copy(
+                        status = DownloadItemStatus.Active(
+                            progress = 0f,
+                            phase = AcquisitionPhase.Downloading,
+                            statusLine = AcquireStateHelper.STATUS_FETCHING
+                        )
+                    )
+                }
+                _state.value = AcquireState.Searching(initial.target)
 
-    private fun isCurrentSearch(target: AcquireTarget, generation: Long): Boolean {
-        if (generation != searchGeneration) return false
-        val current = _state.value
-        return current is AcquireState.Searching && current.target == target
-    }
+                val ranked = try {
+                    val raw = AudioSourceRepository.searchCandidates(appContext, initial.target)
+                    TrackMatcher.rank(initial.target, raw)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Throwable) {
+                    if (AudioSourceRepository.isCancellation(e)) return
+                    if (_queue.value.any { it.id == itemId }) {
+                        updateItem(itemId) {
+                            it.copy(
+                                status = DownloadItemStatus.Failed(
+                                    AudioSourceRepository.describeError(e)
+                                )
+                            )
+                        }
+                    }
+                    return
+                }
 
-    // ── Acquisition ───────────────────────────────────────────────────────────
+                if (_queue.value.none { it.id == itemId }) return
+                if (ranked.isEmpty()) {
+                    updateItem(itemId) {
+                        it.copy(status = DownloadItemStatus.Failed("No matching audio sources found"))
+                    }
+                    return
+                }
 
-    /**
-     * Starts (or queues a mobile-data confirmation for) an acquisition the user picked manually.
-     * When Wi-Fi only is active and the device is on mobile data, [pendingMetered] is set instead.
-     */
-    fun startAcquire(
-        context: Context,
-        target: AcquireTarget,
-        candidate: AudioCandidate,
-        format: AudioFormatPreference
-    ) {
-        if (_state.value is AcquireState.Acquiring) return
-        val ctx = context.applicationContext
-        if (AcquireNetworkPolicy.shouldWarn(
-                allowMobileData = isMobileDataAllowed(ctx),
-                isMetered = AcquireNetworkPolicy.isOnMeteredNetwork(ctx)
+                val auto = TrackMatcher.pickAutoCandidate(initial.target, ranked)
+                if (auto == null) {
+                    updateItem(itemId) {
+                        it.copy(status = DownloadItemStatus.NeedsSource(ranked))
+                    }
+                    return
+                }
+                updateItem(itemId) {
+                    it.copy(
+                        selectedCandidate = auto.candidate,
+                        selectedFormat = preferredFormat(appContext)
+                    )
+                }
+            }
+
+            val current = _queue.value.firstOrNull { it.id == itemId } ?: return
+            val candidate = current.selectedCandidate ?: return
+            val format = current.selectedFormat ?: preferredFormat(appContext)
+
+            if (AcquireNetworkPolicy.shouldWarn(
+                    allowMobileData = isMobileDataAllowed(appContext),
+                    isMetered = AcquireNetworkPolicy.isOnMeteredNetwork(appContext)
+                )
+            ) {
+                val decision = CompletableDeferred<Boolean>()
+                meteredDecision = decision
+                _pendingMetered.value = MeteredDownloadRequest(
+                    target = current.target,
+                    candidate = candidate,
+                    format = format,
+                    itemId = itemId
+                )
+                val allowed = try {
+                    decision.await()
+                } finally {
+                    if (meteredDecision === decision) meteredDecision = null
+                    if (_pendingMetered.value?.itemId == itemId) _pendingMetered.value = null
+                }
+                if (_queue.value.none { it.id == itemId }) return
+                if (!allowed) {
+                    removeItem(itemId)
+                    return
+                }
+            }
+
+            if (_queue.value.none { it.id == itemId }) return
+            val job = AcquisitionJob(current.target, candidate, format)
+            val completion = CompletableDeferred<Unit>()
+            activeJob = job
+            activeCompletion = completion
+            cancelRequested = false
+            updateItem(itemId) {
+                it.copy(
+                    status = DownloadItemStatus.Active(
+                        progress = 0f,
+                        phase = AcquisitionPhase.Downloading,
+                        statusLine = AcquireStateHelper.STATUS_PREPARING
+                    ),
+                    selectedCandidate = candidate,
+                    selectedFormat = format
+                )
+            }
+            _state.value = AcquireState.Acquiring(
+                job,
+                0f,
+                AcquisitionPhase.Downloading,
+                AcquireStateHelper.STATUS_PREPARING
             )
-        ) {
-            _pendingMetered.value = MeteredDownloadRequest(target, candidate, format)
-            return
+            AcquisitionService.start(appContext, job)
+            completion.await()
+        } finally {
+            if (activeItemId == itemId) {
+                activeItemId = null
+                activeJob = null
+                activeCompletion = null
+            }
         }
-        startAcquireNow(ctx, target, candidate, format)
     }
 
     /** User confirmed they want to download over mobile data despite the Wi-Fi-only setting. */
     fun confirmPendingMetered(context: Context) {
-        val request = _pendingMetered.value ?: return
         _pendingMetered.value = null
-        startAcquireNow(context.applicationContext, request.target, request.candidate, request.format)
+        val decision = meteredDecision
+        meteredDecision = null
+        decision?.complete(true)
     }
 
     fun dismissPendingMetered() {
         _pendingMetered.value = null
+        val decision = meteredDecision
+        meteredDecision = null
+        decision?.complete(false)
     }
 
-    private fun startAcquireNow(
-        context: Context,
-        target: AcquireTarget,
-        candidate: AudioCandidate,
-        format: AudioFormatPreference
-    ) {
-        if (_state.value is AcquireState.Acquiring) return
-        val appContext = context.applicationContext
-        setPreferredFormat(appContext, format)
-        val job = AcquisitionJob(target = target, candidate = candidate, format = format)
-        cancelRequested = false
-        _state.value = AcquireState.Acquiring(
-            job,
-            0f,
-            AcquisitionPhase.Downloading,
-            AcquireStateHelper.STATUS_PREPARING
-        )
-        AcquisitionService.start(appContext, job)
-    }
+    // ── Service callbacks ─────────────────────────────────────────────────────
 
-    fun cancelAcquire(context: Context) {
-        if (_state.value !is AcquireState.Acquiring) return
-        requestCancel()
-        AcquisitionService.cancel(context.applicationContext)
-    }
-
-    /** Marks the running job as user-cancelled and kills the yt-dlp process. */
     internal fun requestCancel() {
         cancelRequested = true
         killRunningProcess()
@@ -269,6 +399,7 @@ object AcquisitionManager {
     internal fun isCancelRequested(): Boolean = cancelRequested
 
     internal fun isCurrentJob(job: AcquisitionJob): Boolean {
+        if (activeJob == job) return true
         val current = _state.value
         return current is AcquireState.Acquiring && current.job == job
     }
@@ -280,16 +411,31 @@ object AcquisitionManager {
     }
 
     internal fun onProgress(job: AcquisitionJob, progress: Float, phase: AcquisitionPhase, line: String) {
-        val current = _state.value as? AcquireState.Acquiring ?: return
-        if (current.job != job) return
         val clamped = progress.coerceIn(0f, 1f)
-        val status = line.trim().ifBlank { current.statusLine }
-        if (current.progress == clamped && current.phase == phase && current.statusLine == status) return
-        _state.value = current.copy(
-            progress = clamped,
-            phase = phase,
-            statusLine = status
-        )
+        val current = _state.value as? AcquireState.Acquiring
+        if (current != null && current.job == job) {
+            val status = line.trim().ifBlank { current.statusLine }
+            if (current.progress != clamped || current.phase != phase || current.statusLine != status) {
+                _state.value = current.copy(progress = clamped, phase = phase, statusLine = status)
+            }
+        }
+        if (activeJob != job) return
+        val id = activeItemId ?: return
+        _queue.update { list ->
+            list.map { item ->
+                val active = item.status as? DownloadItemStatus.Active
+                if (item.id == id && active != null) {
+                    val status = line.trim().ifBlank { active.statusLine }
+                    if (active.progress == clamped && active.phase == phase && active.statusLine == status) {
+                        item
+                    } else {
+                        item.copy(status = active.copy(progress = clamped, phase = phase, statusLine = status))
+                    }
+                } else {
+                    item
+                }
+            }
+        }
     }
 
     internal fun onImported(job: AcquisitionJob, outcome: LibraryImporter.ImportOutcome.Imported) {
@@ -305,22 +451,59 @@ object AcquisitionManager {
         )
         runCatching { onLibraryChanged?.invoke() }
             .onFailure { Log.w(TAG, "library refresh callback failed", it) }
+        if (activeJob == job) {
+            activeItemId?.let { id ->
+                updateItem(id) {
+                    it.copy(
+                        status = DownloadItemStatus.Completed(
+                            songId = outcome.songId,
+                            displayTitle = outcome.displayTitle
+                        )
+                    )
+                }
+            }
+            activeCompletion?.complete(Unit)
+        }
     }
 
     internal fun onDuplicate(job: AcquisitionJob, existingSongId: Long) {
         if (isStaleJob(job)) return
         _state.value = AcquireState.AlreadyInLibrary(job.target, existingSongId)
+        if (activeJob == job) {
+            activeItemId?.let { id ->
+                updateItem(id) {
+                    it.copy(
+                        status = DownloadItemStatus.Completed(
+                            songId = existingSongId,
+                            displayTitle = "${job.target.artist} - ${job.target.title}",
+                            alreadyInLibrary = true
+                        )
+                    )
+                }
+            }
+            activeCompletion?.complete(Unit)
+        }
     }
 
     internal fun onFailed(job: AcquisitionJob, message: String) {
         if (isStaleJob(job)) return
         _state.value = AcquireState.Failed(job, message)
+        if (activeJob == job) {
+            activeItemId?.let { id ->
+                updateItem(id) { it.copy(status = DownloadItemStatus.Failed(message)) }
+            }
+            activeCompletion?.complete(Unit)
+        }
     }
 
     internal fun onCancelled(job: AcquisitionJob) {
         if (isStaleJob(job)) return
         cancelRequested = false
         _state.value = AcquireState.Cancelled(job)
+        if (activeJob == job) {
+            activeItemId?.let { id -> removeItem(id) }
+            activeCompletion?.complete(Unit)
+        }
     }
 
     /** Kills the running yt-dlp download process (used by the service cancel action). */

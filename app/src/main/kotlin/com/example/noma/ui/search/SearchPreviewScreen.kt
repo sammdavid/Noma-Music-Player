@@ -85,8 +85,10 @@ import com.example.noma.data.OnlineSearchHistoryRepository
 import com.example.noma.data.RecommendedTrack
 import com.example.noma.data.SearchHistoryItem
 import com.example.noma.data.SearchHistoryType
+import com.example.noma.data.acquire.AcquireTarget
+import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.player.PlayerViewModel
-import com.example.noma.ui.acquire.toAcquireScreen
+import com.example.noma.ui.acquire.toDownloadQueue
 import com.example.noma.ui.components.OnlinePreviewTrackRow
 import com.example.noma.ui.components.nomaLightShadow
 import com.example.noma.ui.theme.NomaBackground
@@ -487,16 +489,20 @@ fun SearchPreviewScreen(
                                             deezerAlbumId = item.id
                                         )
                                     )
-                                    SearchHistoryType.TRACK -> onNavigate(
-                                        NomaScreen.Acquire(
-                                            deezerTrackId = item.id,
-                                            title = item.title,
-                                            artist = item.artist,
-                                            album = item.album,
-                                            durationSec = item.durationSec,
-                                            coverUrl = item.coverUrl
+                                    SearchHistoryType.TRACK -> {
+                                        AcquisitionManager.enqueue(
+                                            context,
+                                            AcquireTarget(
+                                                deezerTrackId = item.id,
+                                                title = item.title,
+                                                artist = item.artist,
+                                                album = item.album,
+                                                durationSec = item.durationSec,
+                                                coverUrl = item.coverUrl
+                                            )
                                         )
-                                    )
+                                        onNavigate(NomaScreen.DownloadQueue)
+                                    }
                                 }
                             }
                         )
@@ -630,7 +636,7 @@ fun SearchPreviewScreen(
                                         onAcquire = {
                                             keyboardController?.hide()
                                             historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
-                                            onNavigate(track.toAcquireScreen())
+                                            onNavigate(track.toDownloadQueue(context))
                                         }
                                     )
                                 }
@@ -701,7 +707,7 @@ fun SearchPreviewScreen(
                                     onAcquire = {
                                         keyboardController?.hide()
                                         historyItems = OnlineSearchHistoryRepository.recordTrack(context, track)
-                                        onNavigate(track.toAcquireScreen())
+                                        onNavigate(track.toDownloadQueue(context))
                                     }
                                 )
                             }

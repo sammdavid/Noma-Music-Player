@@ -75,7 +75,7 @@ import com.example.noma.data.DeezerAlbumDetail
 import com.example.noma.data.DeezerDiscoveryRepository
 import com.example.noma.data.MediaSource
 import com.example.noma.data.OnlineSearchHistoryRepository
-import com.example.noma.ui.acquire.toAcquireScreen
+import com.example.noma.ui.acquire.toDownloadQueue
 import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.data.extractReleaseYear
@@ -456,7 +456,7 @@ fun AlbumScreen(
                             },
                             onAcquire = {
                                 OnlineSearchHistoryRepository.recordTrack(context, track)
-                                onNavigate(track.toAcquireScreen())
+                                onNavigate(track.toDownloadQueue(context))
                             }
                         )
                     }

@@ -97,12 +97,56 @@ data class AcquisitionJob(
     val format: AudioFormatPreference
 )
 
-/** A download that is waiting for the user to confirm using mobile data. */
+/** Queued download awaiting confirmation before using mobile data. */
 data class MeteredDownloadRequest(
     val target: AcquireTarget,
     val candidate: AudioCandidate,
-    val format: AudioFormatPreference
+    val format: AudioFormatPreference,
+    val itemId: String? = null
 )
+
+/** Per-row state of one item in the Download Queue. */
+sealed interface DownloadItemStatus {
+    data object Queued : DownloadItemStatus
+    data class Active(
+        val progress: Float,
+        val phase: AcquisitionPhase,
+        val statusLine: String
+    ) : DownloadItemStatus
+    data class NeedsSource(
+        val candidates: List<ScoredCandidate>,
+        val existingSongId: Long? = null
+    ) : DownloadItemStatus
+    data class Completed(
+        val songId: Long,
+        val displayTitle: String,
+        val alreadyInLibrary: Boolean = false
+    ) : DownloadItemStatus
+    data class Failed(val message: String) : DownloadItemStatus
+}
+
+/** One row rendered by the Download Queue screen. */
+data class DownloadQueueItem(
+    val id: String,
+    val target: AcquireTarget,
+    val status: DownloadItemStatus,
+    val selectedCandidate: AudioCandidate? = null,
+    val selectedFormat: AudioFormatPreference? = null
+)
+
+/** Pure partition helpers used by the Download Queue UI and unit tests. */
+object DownloadQueueOrder {
+    fun pending(items: List<DownloadQueueItem>): List<DownloadQueueItem> =
+        items.filterNot { it.status is DownloadItemStatus.Completed }
+
+    fun completed(items: List<DownloadQueueItem>): List<DownloadQueueItem> =
+        items.filter { it.status is DownloadItemStatus.Completed }
+
+    fun hasCompleted(items: List<DownloadQueueItem>): Boolean =
+        items.any { it.status is DownloadItemStatus.Completed }
+
+    fun isEmpty(items: List<DownloadQueueItem>): Boolean = items.isEmpty()
+}
 
 /** Pure helpers shared between the service and the UI. */
 object AcquireStateHelper {

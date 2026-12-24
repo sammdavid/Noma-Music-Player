@@ -122,7 +122,7 @@ import com.example.noma.data.displayTitle
 import com.example.noma.data.formattedDuration
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
-import com.example.noma.ui.acquire.toAcquireScreen
+import com.example.noma.ui.acquire.toDownloadQueue
 import com.example.noma.ui.components.AnimatedEqualizerBars
 import com.example.noma.ui.components.CollectionAmbientBackdrop
 import com.example.noma.ui.components.CollectionAmbientCardBorder
@@ -585,7 +585,7 @@ fun PlaylistScreen(
                                                 Toast.makeText(context, "No preview available for this track", Toast.LENGTH_SHORT).show()
                                             }
                                         },
-                                        onAcquire = { onNavigate(rec.toAcquireScreen()) }
+                                        onAcquire = { onNavigate(rec.toDownloadQueue(context)) }
                                     )
                                 }
                             }

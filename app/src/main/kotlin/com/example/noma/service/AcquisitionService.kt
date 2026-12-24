@@ -236,7 +236,7 @@ class AcquisitionService : Service() {
                 "Track acquisition",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Downloads and imports for tracks you choose in Acquire"
+                description = "Downloads and imports for tracks in your Download Queue"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -310,11 +310,13 @@ class AcquisitionService : Service() {
 
     private fun openAppPendingIntent(): PendingIntent {
         val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_OPEN_DOWNLOAD_QUEUE
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_DOWNLOAD_QUEUE, true)
         }
         return PendingIntent.getActivity(
             this,
-            0,
+            3,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -326,6 +328,8 @@ class AcquisitionService : Service() {
         private const val NOTIFICATION_ID = 1101
         private const val COMPLETION_NOTIFICATION_ID = 1102
         private const val EXTRA_JOB = "acquire_job"
+        const val EXTRA_OPEN_DOWNLOAD_QUEUE = "open_download_queue"
+        const val ACTION_OPEN_DOWNLOAD_QUEUE = "com.example.noma.action.OPEN_DOWNLOAD_QUEUE"
         private const val ACTION_START = "com.example.noma.action.ACQUIRE_START"
         private const val ACTION_CANCEL = "com.example.noma.action.ACQUIRE_CANCEL"
 
