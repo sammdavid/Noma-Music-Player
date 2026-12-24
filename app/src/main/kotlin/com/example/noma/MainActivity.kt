@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +35,7 @@ import com.example.noma.ui.components.AppUpdateDialog
 import com.example.noma.ui.onboarding.OnboardingScreen
 import com.example.noma.ui.theme.NomaTheme
 import com.example.noma.ui.theme.ThemeTransitionHost
+import com.example.noma.ui.theme.resolveEffectiveThemeMode
 
 class MainActivity : ComponentActivity() {
 
@@ -72,6 +74,13 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val themeMode by playerViewModel.themeMode.collectAsStateWithLifecycle()
+            val appearanceSettings by playerViewModel.appearanceSettings.collectAsStateWithLifecycle()
+            val isSystemDark = isSystemInDarkTheme()
+            val effectiveThemeMode = resolveEffectiveThemeMode(
+                manualMode = themeMode,
+                appearance = appearanceSettings,
+                isSystemDark = isSystemDark
+            )
             val hasCompletedOnboarding by playerViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
             var availableUpdate by remember {
                 mutableStateOf(AppUpdateChecker.getCachedAvailableUpdate(this@MainActivity))
@@ -93,10 +102,13 @@ class MainActivity : ComponentActivity() {
             }
 
             ThemeTransitionHost(
-                currentThemeMode = themeMode,
+                currentThemeMode = effectiveThemeMode,
                 onApplyThemeMode = { playerViewModel.setThemeMode(it) }
             ) {
-                NomaTheme(themeMode = themeMode) {
+                NomaTheme(
+                    themeMode = effectiveThemeMode,
+                    appearance = appearanceSettings
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background

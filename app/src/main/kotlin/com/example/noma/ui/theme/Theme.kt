@@ -12,9 +12,11 @@ import androidx.core.view.WindowCompat
 @Composable
 fun NomaTheme(
     themeMode: NomaThemeMode = currentNomaThemeMode,
+    appearance: NomaAppearanceSettings = currentNomaAppearance,
     content: @Composable () -> Unit
 ) {
     applyNomaThemeMode(themeMode)
+    applyNomaAppearance(appearance)
     val isLight = themeMode == NomaThemeMode.LIGHT
 
     val colorScheme = if (isLight) {

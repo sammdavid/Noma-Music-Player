@@ -95,6 +95,7 @@ import com.example.noma.data.Song
 import com.example.noma.data.displayTitle
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.ui.components.AudioOutputBottomSheet
+import com.example.noma.ui.components.MinimalScrubber
 import com.example.noma.ui.components.TrackOptionsBottomSheet
 import com.example.noma.ui.components.WaveformScrubber
 import com.example.noma.ui.components.activeAudioOutputIcon
@@ -102,6 +103,8 @@ import com.example.noma.ui.theme.NomaOnPrimary
 import com.example.noma.ui.theme.NomaPrimary
 import com.example.noma.ui.theme.NomaPrimaryContainer
 import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.NowPlayingScrubberStyle
+import com.example.noma.ui.theme.currentNomaAppearance
 import com.example.noma.ui.theme.currentNomaThemeMode
 import kotlinx.coroutines.delay
 
@@ -155,19 +158,24 @@ fun NowPlayingScreen(
         ?: remember { mutableStateOf(emptyList()) }
     val isFavorite = currentSong?.id?.let { it in favoriteSongIds } == true
 
-    // Dual mode: starts in Normal mode, auto-morphs to Immersive mode after ~2.0s
+    // Dual mode: starts in Normal mode, auto-morphs to Immersive mode after configured delay when enabled
+    val appearance = currentNomaAppearance
+    val immersiveEnabled = appearance.nowPlayingImmersiveEnabled
+    val immersiveDelayMs = appearance.nowPlayingImmersiveDelaySec * 1000L
     var isImmersive by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isImmersive) {
-        if (!isImmersive) {
-            delay(2000L)
+    LaunchedEffect(isImmersive, immersiveEnabled, immersiveDelayMs) {
+        if (!immersiveEnabled) {
+            isImmersive = false
+        } else if (!isImmersive) {
+            delay(immersiveDelayMs)
             isImmersive = true
         }
     }
 
     // Snappy, highly responsive 320ms fluid transition
     val morphFraction by animateFloatAsState(
-        targetValue = if (isImmersive) 1f else 0f,
+        targetValue = if (immersiveEnabled && isImmersive) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FluidEasing),
         label = "immersive_morph"
     )
@@ -224,8 +232,9 @@ fun NowPlayingScreen(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                // Tap background to toggle between Normal and Immersive modes
-                isImmersive = !isImmersive
+                if (immersiveEnabled) {
+                    isImmersive = !isImmersive
+                }
             }
     ) {
         // ── Ambient Background Layer (Downsampled Blurred Album Artwork) ──
@@ -416,7 +425,9 @@ fun NowPlayingScreen(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            isImmersive = !isImmersive
+                            if (immersiveEnabled) {
+                                isImmersive = !isImmersive
+                            }
                         }
                 ) {
                     if (activeSong?.albumArtUri != null) {
@@ -500,11 +511,12 @@ fun NowPlayingScreen(
 
                     Spacer(modifier = Modifier.weight(0.5f))
 
-                    // ── Section 4: Audio Signal Waveform Scrubber (isolated 10 Hz scope) ──
+                    // ── Section 4: Playback Scrubber (isolated 10 Hz scope) ──
                     NowPlayingScrubberSection(
                         activeSong = activeSong,
                         isPlaying = isPlayingState,
                         playerViewModel = playerViewModel,
+                        scrubberStyle = appearance.nowPlayingScrubberStyle,
                         modifier = Modifier.padding(horizontal = HorizontalMargin)
                     )
 
@@ -719,6 +731,7 @@ private fun NowPlayingScrubberSection(
     activeSong: Song?,
     isPlaying: Boolean,
     playerViewModel: PlayerViewModel?,
+    scrubberStyle: NowPlayingScrubberStyle,
     modifier: Modifier = Modifier
 ) {
     val progress by playerViewModel?.progress?.collectAsStateWithLifecycle() ?: remember { mutableFloatStateOf(0f) }
@@ -735,24 +748,41 @@ private fun NowPlayingScrubberSection(
     val remSeconds = (remainingMs / 1000) % 60
 
     Column(modifier = modifier.fillMaxWidth()) {
-        WaveformScrubber(
-            song = activeSong,
-            progress = progress,
-            isPlaying = isPlaying,
-            barCount = 52,
-            barWidth = 3.dp,
-            containerHeight = 32.dp,
-            minBarHeight = 5.dp,
-            maxBarHeight = 28.dp,
-            playedColor = NowPlayingOnSurface,
-            unplayedColor = NowPlayingOnSurface.copy(alpha = 0.20f),
-            showPlayhead = false,
-            onScrubbing = { scrubbing, fraction ->
-                isScrubbing = scrubbing
-                scrubFraction = fraction
-            },
-            onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
-        )
+        when (scrubberStyle) {
+            NowPlayingScrubberStyle.WAVEFORM -> {
+                WaveformScrubber(
+                    song = activeSong,
+                    progress = progress,
+                    isPlaying = isPlaying,
+                    barCount = 52,
+                    barWidth = 3.dp,
+                    containerHeight = 32.dp,
+                    minBarHeight = 5.dp,
+                    maxBarHeight = 28.dp,
+                    playedColor = NowPlayingOnSurface,
+                    unplayedColor = NowPlayingOnSurface.copy(alpha = 0.20f),
+                    showPlayhead = false,
+                    onScrubbing = { scrubbing, fraction ->
+                        isScrubbing = scrubbing
+                        scrubFraction = fraction
+                    },
+                    onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
+                )
+            }
+            NowPlayingScrubberStyle.MINIMAL -> {
+                MinimalScrubber(
+                    progress = progress,
+                    containerHeight = 32.dp,
+                    playedColor = NowPlayingOnSurface,
+                    unplayedColor = NowPlayingOnSurface.copy(alpha = 0.20f),
+                    onScrubbing = { scrubbing, fraction ->
+                        isScrubbing = scrubbing
+                        scrubFraction = fraction
+                    },
+                    onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
