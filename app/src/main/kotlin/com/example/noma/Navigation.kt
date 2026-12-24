@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.derivedStateOf
@@ -366,35 +365,6 @@ fun MainNavigation(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = currentScreen is NomaScreen.Search,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(140))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable { navigateTo(NomaScreen.DownloadQueue) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(NomaSurfaceContainer)
-                                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.45f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = "Download queue",
-                                tint = NomaOnSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }

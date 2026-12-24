@@ -1,13 +1,12 @@
 package com.example.noma.ui.search
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,13 +32,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -131,6 +134,7 @@ fun SearchPreviewScreen(
 
     var query by rememberSaveable { mutableStateOf("") }
     var selectedTab by rememberSaveable { mutableStateOf(OnlineSearchTab.ALL) }
+    var showFilterMenu by remember { mutableStateOf(false) }
     var immediateTrigger by remember { mutableIntStateOf(0) }
 
     // Empty-state data: recently viewed artists, albums and tracks (persisted locally)
@@ -304,128 +308,192 @@ fun SearchPreviewScreen(
                 bottom = 156.dp
             )
         ) {
-            // ── Search Bar & Filter Tabs ──────────────────────────────────────
+            // ── Search Bar, Filter Dropdown & Download Queue ──────────────────
             item(key = "online_search_bar") {
+                val searchCardBorder = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                    Color.Black.copy(alpha = 0.08f)
+                } else {
+                    NomaOutlineVariant.copy(alpha = 0.35f)
+                }
+                val placeholderText = when (selectedTab) {
+                    OnlineSearchTab.ALL -> "Search music..."
+                    OnlineSearchTab.TRACKS -> "Search tracks..."
+                    OnlineSearchTab.ALBUMS -> "Search albums..."
+                    OnlineSearchTab.ARTISTS -> "Search artists..."
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = {
-                            immediateTrigger = 0
-                            query = it
-                        },
-                        textStyle = TextStyle(
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 13.5.sp,
-                            color = NomaOnSurface
-                        ),
-                        placeholder = {
-                            Text(
-                                text = "Search tracks, albums, artists...",
-                                fontFamily = PlusJakartaSansFamily,
-                                color = NomaOnSurfaceVariant,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = NomaOnSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(
-                                    onClick = {
-                                        query = ""
-                                        playerViewModel?.stopPreview()
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear search",
-                                        tint = NomaOnSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                keyboardController?.hide()
-                                immediateTrigger++
-                            }
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = NomaCardSurface,
-                            unfocusedContainerColor = NomaCardSurface,
-                            focusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-                                NomaOnSurface.copy(alpha = 0.35f)
-                            } else {
-                                NomaOutlineVariant.copy(alpha = 0.65f)
-                            },
-                            unfocusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
-                                Color.Black.copy(alpha = 0.08f)
-                            } else {
-                                NomaOutlineVariant.copy(alpha = 0.35f)
-                            }
-                        ),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = SearchHorizontalMargin)
-                            .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
-                    )
+                            .padding(horizontal = SearchHorizontalMargin),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = {
+                                immediateTrigger = 0
+                                query = it
+                            },
+                            textStyle = TextStyle(
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 13.sp,
+                                color = NomaOnSurface
+                            ),
+                            placeholder = {
+                                Text(
+                                    text = placeholderText,
+                                    fontFamily = PlusJakartaSansFamily,
+                                    color = NomaOnSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 12.dp)
+                                ) {
+                                    Box {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { showFilterMenu = true }
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = selectedTab.label,
+                                                fontFamily = PlusJakartaSansFamily,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = NomaOnSurface
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowDown,
+                                                contentDescription = "Search filter",
+                                                tint = NomaOnSurfaceVariant,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
 
-                    if (trimmedQuery.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = SearchHorizontalMargin),
-                            horizontalArrangement = Arrangement.spacedBy(22.dp)
-                        ) {
-                            OnlineSearchTab.entries.forEach { tab ->
-                                val isSelected = selectedTab == tab
-                                Column(
-                                    modifier = Modifier
-                                        .width(IntrinsicSize.Max)
-                                        .clickable {
-                                            if (selectedTab != tab) {
-                                                selectedTab = tab
-                                                immediateTrigger++
+                                        DropdownMenu(
+                                            expanded = showFilterMenu,
+                                            onDismissRequest = { showFilterMenu = false },
+                                            containerColor = NomaBackground,
+                                            shape = RoundedCornerShape(16.dp),
+                                            border = BorderStroke(1.dp, searchCardBorder)
+                                        ) {
+                                            OnlineSearchTab.entries.forEach { tab ->
+                                                val isSelected = selectedTab == tab
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = tab.label,
+                                                            fontFamily = PlusJakartaSansFamily,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                            color = if (isSelected) NomaOnSurface else NomaOnSurfaceVariant
+                                                        )
+                                                    },
+                                                    trailingIcon = if (isSelected) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = null,
+                                                                tint = NomaOnSurface,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    onClick = {
+                                                        showFilterMenu = false
+                                                        if (selectedTab != tab) {
+                                                            selectedTab = tab
+                                                            if (trimmedQuery.isNotEmpty()) {
+                                                                immediateTrigger++
+                                                            }
+                                                        }
+                                                    }
+                                                )
                                             }
                                         }
-                                        .padding(top = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = tab.label,
-                                        fontFamily = PlusJakartaSansFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (isSelected) NomaOnSurface else NomaOnSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(2.dp)
-                                            .background(if (isSelected) NomaOnSurface else Color.Transparent)
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = NomaOnSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }
+                            },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            query = ""
+                                            playerViewModel?.stopPreview()
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear search",
+                                            tint = NomaOnSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    keyboardController?.hide()
+                                    immediateTrigger++
+                                }
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = NomaCardSurface,
+                                unfocusedContainerColor = NomaCardSurface,
+                                focusedBorderColor = if (currentNomaThemeMode == NomaThemeMode.LIGHT) {
+                                    NomaOnSurface.copy(alpha = 0.35f)
+                                } else {
+                                    NomaOutlineVariant.copy(alpha = 0.65f)
+                                },
+                                unfocusedBorderColor = searchCardBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
+                        )
+
+                        // Quick entry to Download Queue
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .nomaLightShadow(RoundedCornerShape(16.dp), elevation = 4.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(NomaCardSurface)
+                                .border(0.75.dp, searchCardBorder, RoundedCornerShape(16.dp))
+                                .clickable { onNavigate(NomaScreen.DownloadQueue) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Downloading,
+                                contentDescription = "Open Download Queue",
+                                tint = NomaOnSurface,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                     }
 
