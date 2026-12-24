@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.noma.data.acquire.AcquireState
@@ -64,6 +66,7 @@ import com.example.noma.data.acquire.AudioFormatPreference
 import com.example.noma.data.acquire.CandidateMatch
 import com.example.noma.data.acquire.DownloadDirectory
 import com.example.noma.data.acquire.MatchConfidence
+import com.example.noma.data.acquire.MeteredDownloadRequest
 import com.example.noma.data.acquire.ScoredCandidate
 import com.example.noma.data.acquire.TrackMatcher
 import kotlinx.coroutines.delay
@@ -97,6 +100,7 @@ fun AcquireScreen(
     val context = LocalContext.current
     val cardStyle = rememberHomeCardStyle()
     val state by AcquisitionManager.state.collectAsStateWithLifecycle()
+    val pendingMetered by AcquisitionManager.pendingMetered.collectAsStateWithLifecycle()
     val songs by playerViewModel?.songs?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(emptyList()) }
     val downloadDirectory = remember {
         DownloadDirectory.displayPath(DownloadDirectory.currentRelativePath(context))
@@ -222,7 +226,7 @@ fun AcquireScreen(
                 when (val s = state) {
                     is AcquireState.Idle, is AcquireState.Searching -> {
                         Spacer(modifier = Modifier.height(18.dp))
-                        LoadingBlock(text = "Searching for audio sources…", subtext = "Comparing titles, artists and durations")
+                        LoadingBlock(text = "Finding official audio…", subtext = "Auto-matching the official recording")
                     }
 
                     is AcquireState.SearchFailed -> {
@@ -267,10 +271,10 @@ fun AcquireScreen(
                             ExistingInLibraryCard(s.existingSongId, songs, playById)
                         }
                         Spacer(modifier = Modifier.height(16.dp))
-                        SectionLabel("Audio sources")
+                        SectionLabel("Choose a source")
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Pick the recording that matches this track. Matching compares metadata only — check the title, artist, duration and any version badges.",
+                            text = "We couldn't automatically match an official upload, so pick the recording that matches this track. Matching compares metadata only — check the title, artist, duration and any version badges.",
                             fontFamily = PlusJakartaSansFamily,
                             fontSize = 12.sp,
                             color = NomaOnSurfaceVariant,
@@ -359,6 +363,74 @@ fun AcquireScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    pendingMetered?.let { request ->
+        MobileDataWarningDialog(
+            request = request,
+            onConfirm = { AcquisitionManager.confirmPendingMetered(context) },
+            onDismiss = { AcquisitionManager.dismissPendingMetered() }
+        )
+    }
+}
+
+@Composable
+private fun MobileDataWarningDialog(
+    request: MeteredDownloadRequest,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(22.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(NomaCardSurface)
+                .border(1.dp, NomaOutlineVariant.copy(alpha = 0.4f), shape)
+                .padding(20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = NomaOnSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Download over mobile data?",
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NomaOnSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Wi-Fi only is enabled for downloads. You're currently on mobile data, so acquiring \"${request.target.title}\" will use your mobile data plan.",
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 12.5.sp,
+                color = NomaOnSurfaceVariant,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "You can allow mobile data downloads in Settings → Downloads.",
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 11.5.sp,
+                color = NomaOnSurfaceVariant.copy(alpha = 0.85f)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PillButton(label = "Cancel", filled = false, onClick = onDismiss)
+                PillButton(label = "Download anyway", filled = true, onClick = onConfirm)
             }
         }
     }
@@ -927,10 +999,12 @@ private fun ImportedCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = if (state.tagsApplied) {
-                "Saved to ${state.savedTo} and tagged with the selected Deezer metadata."
-            } else {
-                "Saved to ${state.savedTo}."
+            text = when {
+                state.tagsApplied && !state.metadataProvider.isNullOrBlank() ->
+                    "Saved to ${state.savedTo} and tagged with high-resolution artwork & metadata via ${state.metadataProvider}."
+                state.tagsApplied ->
+                    "Saved to ${state.savedTo} and tagged with the selected Deezer metadata."
+                else -> "Saved to ${state.savedTo}."
             },
             fontFamily = PlusJakartaSansFamily,
             fontSize = 12.sp,

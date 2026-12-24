@@ -97,6 +97,13 @@ data class AcquisitionJob(
     val format: AudioFormatPreference
 )
 
+/** A download that is waiting for the user to confirm using mobile data. */
+data class MeteredDownloadRequest(
+    val target: AcquireTarget,
+    val candidate: AudioCandidate,
+    val format: AudioFormatPreference
+)
+
 /** Pure helpers shared between the service and the UI. */
 object AcquireStateHelper {
     const val STATUS_PREPARING = "Preparing download"

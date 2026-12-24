@@ -46,13 +46,14 @@ Built with Jetpack Compose, Material 3, AndroidX Media3 (ExoPlayer), and Navigat
 ### Optional Online Discovery & Rich Artist Profiles *(No API Keys or Login)*
 - **Online Discovery & 30s Previews:** Dedicated **Search** tab powered by Deezer's public API with recent search history, trending chart tracks, `All | Tracks | Albums | Artists` tabs, pagination, and inline 30-second previews that pause local playback without touching your main queue.
 - **Unified Artist & Album Pages:** View local or online Deezer artists with a compact 2×2 **Discography** grid (`View All`), online **Top 5 Tracks** previews, track-disambiguated artist portraits, and verified **Artist About** bios via MusicBrainz, Wikidata, and Wikipedia.
-- **Track Acquisition (Deezer → Local Library):** From any Deezer track row, open **Acquire** to search audio sources with yt-dlp (`youtubedl-android`, metadata-only candidate probing), review ranked candidates with confidence labels and version badges (Live / Remix / Cover / Instrumental / Sped-up / Slowed, plus duration mismatch warnings), and manually pick the recording and output format (**Original** best stream with no transcode, **Opus**, **AAC**, or **MP3**). Downloads run in a foreground service with progress, cancel, and notification; imported files are saved under `Music/Noma/` by default (configurable in **Profile → Download Directory**), tagged with the original Deezer metadata + cover art, deduplicated against your library, and immediately playable. Metadata similarity is heuristic — audio identity is never guaranteed by matching.
+- **Track Acquisition (Deezer → Local Library):** From any Deezer track row, open **Acquire** and yt-dlp (`youtubedl-android`, metadata-only probing) automatically finds the official upload — preferring the artist's YouTube **"… - Topic"** channel, then the artist's own channel — when it is a strong, un-flagged title/artist/duration match, and starts downloading with your saved format (**Original** best stream with no transcode, **Opus**, **AAC**, or **MP3**). If no verified official upload exists, the ranked candidate list remains as a manual fallback with confidence labels and version badges (Live / Remix / Cover / Instrumental / Sped-up / Slowed, plus duration mismatch warnings). Downloads run in a foreground service with progress, cancel, and notification; imported files are saved under `Music/Noma/` by default (configurable in **Profile → Download Directory**), automatically enriched with high-resolution cover art and tags from **Apple Music → Deezer → MusicBrainz** (in that order, falling back to Deezer track metadata), deduplicated against your library, and immediately playable. Metadata similarity is heuristic — audio identity is never guaranteed by matching.
 - **Playlist Recommendations:** Discover similar tracks directly inside playlists powered by ListenBrainz + Deezer previews.
 
 ### Personalization & Connectivity
 - **Minimalist First-Run Onboarding:** Clean 3-page introduction (**Welcome → App access → Get Started**) with inline permission toggles for Music & Audio and Notifications.
 - **Three Built-In Themes:** **Light** (warm paper), **Dark**, and true **AMOLED** black—switchable live from a unified segmented control on Profile.
 - **PC Connect (Companion Server):** Built-in LAN/USB HTTP & NSD companion server with 6-digit PIN pairing, bearer-token auth, range audio streaming, track uploads, and remote desktop playback handoff.
+- **Mobile-Data Guard:** **Settings → Downloads → Download over mobile data** (off by default = Wi-Fi only). If a download is about to start or auto-acquire on mobile data, NOMA warns first and lets you continue or cancel.
 - **In-App GitHub Updates:** Reminds you on cold launch when a newer GitHub release is available (**Update** / **Remind me later**) and downloads + installs the APK directly inside the app with a live progress bar.
 
 ---
@@ -96,7 +97,7 @@ The built APKs are output to:
 - `app/build/outputs/apk/debug/app-debug.apk`
 - `app/build/outputs/apk/release/app-release.apk`
 
-> **Acquisition runtime size:** the bundled yt-dlp Python runtime and FFmpeg libraries add roughly 30–50 MB to the APK. To keep this bounded, the APK currently ships the `arm64-v8a` ABI only. Acquisition needs network access and does not support sign-in/cookies or age-restricted sources; metadata matching is heuristic and requires manual candidate selection.
+> **Acquisition runtime size:** the bundled yt-dlp Python runtime and FFmpeg libraries add roughly 30–50 MB to the APK. To keep this bounded, the APK currently ships the `arm64-v8a` ABI only. Acquisition needs network access and does not support sign-in/cookies or age-restricted sources; metadata matching is heuristic — verified official uploads auto-acquire while other tracks fall back to manual candidate selection.
 
 ### Install via ADB
 

@@ -8,10 +8,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.example.noma.data.EditableTrackTags
+import com.example.noma.data.EnrichedTrackMetadata
 import com.example.noma.data.MetadataTagRepository
 import com.example.noma.data.MusicRepository
 import com.example.noma.data.Song
 import com.example.noma.data.TagWriteResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -43,6 +45,7 @@ object LibraryImporter {
             val displayTitle: String,
             val tagsApplied: Boolean,
             val note: String?,
+            val metadataProvider: String? = null,
             val savedTo: String = DownloadDirectory.DEFAULT_RELATIVE_PATH
         ) : ImportOutcome
 
@@ -87,6 +90,64 @@ object LibraryImporter {
 
     internal fun isValidAudioFile(file: File?): Boolean =
         file != null && file.isFile && file.length() >= MIN_VALID_FILE_BYTES
+
+    /** Final tag values written into an acquired file. */
+    internal data class AcquireTagMetadata(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val albumArtist: String,
+        val date: String,
+        val genre: String,
+        val trackNumber: String
+    )
+
+    /**
+     * Uses verified online metadata when available and falls back to the Deezer track
+     * metadata for any field the provider did not supply.
+     */
+    internal fun mergeAcquireMetadata(
+        target: AcquireTarget,
+        enrichment: EnrichedTrackMetadata?
+    ): AcquireTagMetadata {
+        val title = enrichment?.title?.trim().orEmpty().ifBlank { target.title }
+        val artist = enrichment?.artist?.trim().orEmpty().ifBlank { target.artist }
+        val album = enrichment?.album?.trim().orEmpty().ifBlank { target.album }
+        return AcquireTagMetadata(
+            title = title,
+            artist = artist,
+            album = album,
+            albumArtist = enrichment?.albumArtist?.trim().orEmpty().ifBlank { artist },
+            date = enrichment?.releaseDate?.trim().orEmpty(),
+            genre = enrichment?.genre?.trim().orEmpty(),
+            trackNumber = enrichment?.trackNumber?.trim().orEmpty()
+        )
+    }
+
+    private val COVER_SIZE_SEGMENT = Regex("/(\\d{2,4})x(\\d{2,4})(?=[-.])")
+
+    /** Upgrades small Deezer CDN cover variants (e.g. 250x250) to a sharp 1000x1000 copy. */
+    internal fun upgradeCoverUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        return COVER_SIZE_SEGMENT.replace(url, "/1000x1000")
+    }
+
+    /** Downloads the first available cover, preferring the enriched high-resolution artwork. */
+    private suspend fun downloadBestCover(
+        enrichmentCoverUrl: String?,
+        target: AcquireTarget
+    ): ByteArray? {
+        val candidates = buildList {
+            enrichmentCoverUrl?.trim()?.takeIf { it.startsWith("http") }?.let { add(it) }
+            upgradeCoverUrl(target.coverUrl)?.let { add(it) }
+            target.coverUrl?.trim()?.takeIf { it.startsWith("http") }?.let { add(it) }
+        }.distinct()
+        for (url in candidates) {
+            val bytes = runCatching { MetadataTagRepository.downloadCoverBytes(url) }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) return bytes
+        }
+        return null
+    }
 
     /**
      * Returns the existing library track that already represents [target], if any.
@@ -195,15 +256,27 @@ object LibraryImporter {
             }
             val songId = uri.lastPathSegment?.toLongOrNull() ?: 0L
 
-            // Stamp Deezer metadata (never the arbitrary source's metadata) + cover art.
-            val coverBytes = target.coverUrl
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { MetadataTagRepository.downloadCoverBytes(it) }.getOrNull() }
+            // Enrich metadata in order: Apple Music → Deezer → MusicBrainz.
+            val enrichment = try {
+                MetadataTagRepository.fetchAcquisitionEnrichment(
+                    title = target.title,
+                    artist = target.artist,
+                    album = target.album,
+                    durationSec = target.durationSec
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+            // Stamp verified metadata + high-resolution cover art (never the source's metadata).
+            val coverBytes = downloadBestCover(enrichment?.coverUrl, target)
+            val metadata = mergeAcquireMetadata(target, enrichment)
             val stub = Song(
                 id = songId,
-                title = target.title,
-                artist = target.artist,
-                album = target.album,
+                title = metadata.title,
+                artist = metadata.artist,
+                album = metadata.album,
                 duration = target.durationSec * 1000L,
                 uri = uri,
                 albumArtUri = null,
@@ -211,13 +284,13 @@ object LibraryImporter {
                 bitrate = null
             )
             val edited = EditableTrackTags(
-                title = target.title,
-                artist = target.artist,
-                album = target.album,
-                albumArtist = target.artist,
-                date = "",
-                genre = "",
-                trackNumber = "",
+                title = metadata.title,
+                artist = metadata.artist,
+                album = metadata.album,
+                albumArtist = metadata.albumArtist,
+                date = metadata.date,
+                genre = metadata.genre,
+                trackNumber = metadata.trackNumber,
                 embeddedCoverBytes = coverBytes
             )
             val tagResult = runCatching {
@@ -244,6 +317,7 @@ object LibraryImporter {
                 displayTitle = "${target.artist} – ${target.title}",
                 tagsApplied = tagsApplied,
                 note = note,
+                metadataProvider = enrichment?.provider,
                 savedTo = savedTo
             )
         }

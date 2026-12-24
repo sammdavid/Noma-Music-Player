@@ -79,6 +79,7 @@ import com.example.noma.companion.CompanionBridge
 import com.example.noma.data.AppUpdateChecker
 import com.example.noma.data.MusicFolderFilter
 import com.example.noma.data.UpdateCheckResult
+import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.data.acquire.DownloadDirectory
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.service.CompanionServerService
@@ -125,6 +126,9 @@ fun SettingsScreen(
 
     var downloadDirectory by remember {
         mutableStateOf(DownloadDirectory.currentRelativePath(context))
+    }
+    var allowMobileData by remember {
+        mutableStateOf(AcquisitionManager.isMobileDataAllowed(context))
     }
 
     val installedVersion = remember { AppUpdateChecker.getInstalledVersionName(context) }
@@ -298,7 +302,28 @@ fun SettingsScreen(
 
             SettingsHairlineDivider()
 
-            // ── 3. Directories ───────────────────────────────────────────────
+            // ── 3. Downloads ────────────────────────────────────────────────
+            SettingsSectionHeader(title = "Downloads")
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsToggleRow(
+                icon = Icons.Default.Download,
+                title = "Download over mobile data",
+                subtitle = if (allowMobileData) {
+                    "Wi-Fi or mobile data"
+                } else {
+                    "Wi-Fi only · warns on mobile data"
+                },
+                checked = allowMobileData,
+                onCheckedChange = { allowed ->
+                    allowMobileData = allowed
+                    AcquisitionManager.setMobileDataAllowed(context, allowed)
+                }
+            )
+
+            SettingsHairlineDivider()
+
+            // ── 4. Directories ───────────────────────────────────────────────
             SettingsSectionHeader(title = "Directories")
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -428,7 +453,7 @@ fun SettingsScreen(
 
             SettingsHairlineDivider()
 
-            // ── 4. Tools & System ────────────────────────────────────────────
+            // ── 5. Tools & System ────────────────────────────────────────────
             SettingsSectionHeader(
                 title = "Tools & System",
                 trailingText = "v$installedVersion"

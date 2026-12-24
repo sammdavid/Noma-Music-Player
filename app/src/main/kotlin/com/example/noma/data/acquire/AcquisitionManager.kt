@@ -41,6 +41,7 @@ sealed interface AcquireState {
         val displayTitle: String,
         val tagsApplied: Boolean,
         val note: String?,
+        val metadataProvider: String? = null,
         val savedTo: String = DownloadDirectory.DEFAULT_RELATIVE_PATH
     ) : AcquireState
 
@@ -59,12 +60,18 @@ object AcquisitionManager {
     private const val TAG = "AcquisitionManager"
     private const val PREFS_NAME = "noma_acquire_prefs"
     private const val KEY_FORMAT = "format_preference"
+    private const val KEY_ALLOW_MOBILE_DATA = "allow_mobile_data"
     const val JOB_PROCESS_ID = "noma-acquire-job"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _state = MutableStateFlow<AcquireState>(AcquireState.Idle)
     val state: StateFlow<AcquireState> = _state.asStateFlow()
+
+    private val _pendingMetered = MutableStateFlow<MeteredDownloadRequest?>(null)
+
+    /** Non-null while a download is waiting for the user to allow mobile data. */
+    val pendingMetered: StateFlow<MeteredDownloadRequest?> = _pendingMetered.asStateFlow()
 
     private var searchJob: Job? = null
     private var searchGeneration = 0L
@@ -90,12 +97,27 @@ object AcquisitionManager {
             .apply()
     }
 
+    /** Whether acquisitions may run over mobile data without asking first. Default: Wi-Fi only. */
+    fun isMobileDataAllowed(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ALLOW_MOBILE_DATA, false)
+
+    fun setMobileDataAllowed(context: Context, allowed: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ALLOW_MOBILE_DATA, allowed)
+            .apply()
+    }
+
     // ── Candidate search ──────────────────────────────────────────────────────
 
     fun search(context: Context, target: AcquireTarget) {
         val ctx = context.applicationContext
         searchJob?.cancel()
         AudioSourceRepository.cancelSearch()
+        _pendingMetered.value = null
         val generation = ++searchGeneration
         _state.value = AcquireState.Searching(target)
         searchJob = scope.launch {
@@ -105,10 +127,33 @@ object AcquisitionManager {
                 val raw = AudioSourceRepository.searchCandidates(ctx, target)
                 val ranked = TrackMatcher.rank(target, raw)
                 if (isCurrentSearch(target, generation)) {
-                    _state.value = if (ranked.isEmpty()) {
-                        AcquireState.NoCandidates(target, existingSongId)
-                    } else {
-                        AcquireState.Candidates(target, ranked, existingSongId)
+                    when {
+                        existingSongId != null -> {
+                            _state.value = AcquireState.AlreadyInLibrary(target, existingSongId)
+                        }
+                        ranked.isEmpty() -> {
+                            _state.value = AcquireState.NoCandidates(target, existingSongId)
+                        }
+                        else -> {
+                            val auto = TrackMatcher.pickAutoCandidate(target, ranked)
+                            if (auto == null) {
+                                _state.value = AcquireState.Candidates(target, ranked, existingSongId)
+                            } else {
+                                val format = preferredFormat(ctx)
+                                if (AcquireNetworkPolicy.shouldWarn(
+                                        allowMobileData = isMobileDataAllowed(ctx),
+                                        isMetered = AcquireNetworkPolicy.isOnMeteredNetwork(ctx)
+                                    )
+                                ) {
+                                    // Keep the manual list underneath the warning so cancelling
+                                    // still leaves the user with a way to pick a source.
+                                    _state.value = AcquireState.Candidates(target, ranked, existingSongId)
+                                    _pendingMetered.value = MeteredDownloadRequest(target, auto.candidate, format)
+                                } else {
+                                    startAcquireNow(ctx, target, auto.candidate, format)
+                                }
+                            }
+                        }
                     }
                 }
             } catch (ce: CancellationException) {
@@ -134,6 +179,7 @@ object AcquisitionManager {
         searchJob?.cancel()
         searchJob = null
         AudioSourceRepository.cancelSearch()
+        _pendingMetered.value = null
         if (_state.value is AcquireState.Searching) {
             _state.value = AcquireState.Idle
         }
@@ -154,6 +200,10 @@ object AcquisitionManager {
 
     // ── Acquisition ───────────────────────────────────────────────────────────
 
+    /**
+     * Starts (or queues a mobile-data confirmation for) an acquisition the user picked manually.
+     * When Wi-Fi only is active and the device is on mobile data, [pendingMetered] is set instead.
+     */
     fun startAcquire(
         context: Context,
         target: AcquireTarget,
@@ -161,7 +211,38 @@ object AcquisitionManager {
         format: AudioFormatPreference
     ) {
         if (_state.value is AcquireState.Acquiring) return
-        setPreferredFormat(context, format)
+        val ctx = context.applicationContext
+        if (AcquireNetworkPolicy.shouldWarn(
+                allowMobileData = isMobileDataAllowed(ctx),
+                isMetered = AcquireNetworkPolicy.isOnMeteredNetwork(ctx)
+            )
+        ) {
+            _pendingMetered.value = MeteredDownloadRequest(target, candidate, format)
+            return
+        }
+        startAcquireNow(ctx, target, candidate, format)
+    }
+
+    /** User confirmed they want to download over mobile data despite the Wi-Fi-only setting. */
+    fun confirmPendingMetered(context: Context) {
+        val request = _pendingMetered.value ?: return
+        _pendingMetered.value = null
+        startAcquireNow(context.applicationContext, request.target, request.candidate, request.format)
+    }
+
+    fun dismissPendingMetered() {
+        _pendingMetered.value = null
+    }
+
+    private fun startAcquireNow(
+        context: Context,
+        target: AcquireTarget,
+        candidate: AudioCandidate,
+        format: AudioFormatPreference
+    ) {
+        if (_state.value is AcquireState.Acquiring) return
+        val appContext = context.applicationContext
+        setPreferredFormat(appContext, format)
         val job = AcquisitionJob(target = target, candidate = candidate, format = format)
         cancelRequested = false
         _state.value = AcquireState.Acquiring(
@@ -170,7 +251,7 @@ object AcquisitionManager {
             AcquisitionPhase.Downloading,
             AcquireStateHelper.STATUS_PREPARING
         )
-        AcquisitionService.start(context.applicationContext, job)
+        AcquisitionService.start(appContext, job)
     }
 
     fun cancelAcquire(context: Context) {
@@ -219,6 +300,7 @@ object AcquisitionManager {
             displayTitle = outcome.displayTitle,
             tagsApplied = outcome.tagsApplied,
             note = outcome.note,
+            metadataProvider = outcome.metadataProvider,
             savedTo = outcome.savedTo
         )
         runCatching { onLibraryChanged?.invoke() }

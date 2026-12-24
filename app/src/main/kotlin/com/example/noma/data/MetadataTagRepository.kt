@@ -65,6 +65,19 @@ data class ProviderMatchSummary(
     val confidence: Int
 )
 
+/** Verified metadata used to auto-tag a freshly acquired track. */
+data class EnrichedTrackMetadata(
+    val provider: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumArtist: String,
+    val releaseDate: String?,
+    val genre: String?,
+    val trackNumber: String?,
+    val coverUrl: String?
+)
+
 data class AggregatedTagSuggestions(
     val titles: List<TagSuggestion> = emptyList(),
     val artists: List<TagSuggestion> = emptyList(),
@@ -395,6 +408,56 @@ object MetadataTagRepository {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /**
+     * Finds verified metadata for a freshly acquired file by trying providers in order:
+     * Apple Music (iTunes) → Deezer → MusicBrainz. Returns the first verified match,
+     * or null when none of them has the track.
+     */
+    suspend fun fetchAcquisitionEnrichment(
+        title: String,
+        artist: String,
+        album: String,
+        durationSec: Int
+    ): EnrichedTrackMetadata? = withContext(Dispatchers.IO) {
+        if (title.isBlank() || artist.isBlank()) return@withContext null
+        val ctx = MatchContext(
+            query = "$title $artist".trim(),
+            hintTitle = title,
+            hintArtist = artist,
+            hintAlbum = album,
+            hintDurationMs = if (durationSec > 0) durationSec * 1000L else 0L,
+            isManualQuery = false
+        )
+        val attempts: List<() -> VerifiedProviderResult?> = listOf(
+            { fetchAppleMusic(ctx) },
+            { fetchDeezer(ctx) },
+            { fetchMusicBrainz(ctx) }
+        )
+        for (attempt in attempts) {
+            val result = try {
+                attempt()
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            val cand = result.candidate
+            val resolvedArtist = cand.artist.trim().ifBlank { artist }
+            return@withContext EnrichedTrackMetadata(
+                provider = result.provider,
+                title = cand.title.trim().ifBlank { title },
+                artist = resolvedArtist,
+                album = cand.album?.trim().orEmpty().ifBlank { album },
+                albumArtist = cand.albumArtist?.trim().orEmpty().ifBlank { resolvedArtist },
+                releaseDate = cand.releaseDate?.trim()?.takeIf { it.isNotEmpty() },
+                genre = cand.genres.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                trackNumber = cand.trackNumber?.trim()?.takeIf { it.isNotEmpty() },
+                coverUrl = cand.coverUrl?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        }
+        null
     }
 
     /**
@@ -993,8 +1056,10 @@ object MetadataTagRepository {
 
                 val relId = bestRelease?.optString("id")?.trim().orEmpty()
                 val coverUrl = if (relId.isNotEmpty()) {
-                    val candidateUrl = "https://coverartarchive.org/release/$relId/front-500"
-                    if (urlExists(candidateUrl)) candidateUrl else null
+                    listOf(
+                        "https://coverartarchive.org/release/$relId/front-1200",
+                        "https://coverartarchive.org/release/$relId/front-500"
+                    ).firstOrNull { urlExists(it) }
                 } else null
 
                 scored.add(

@@ -1,5 +1,6 @@
 package com.example.noma.acquire
 
+import com.example.noma.data.EnrichedTrackMetadata
 import com.example.noma.data.acquire.AcquireTarget
 import com.example.noma.data.acquire.LibraryImporter
 import com.example.noma.data.acquire.LibraryImporter.ExistingTrack
@@ -93,5 +94,72 @@ class LibraryImporterTest {
         assertTrue(LibraryImporter.describeWriteFailure(SecurityException("nope")).contains("permission"))
         assertTrue(LibraryImporter.describeWriteFailure(Exception("boom")).contains("boom"))
         assertEquals("Import failed", LibraryImporter.describeWriteFailure(Exception()))
+    }
+
+    @Test
+    fun enrichmentMetadataFillsTagsAndFallsBackToTarget() {
+        val enrichment = EnrichedTrackMetadata(
+            provider = "Apple Music",
+            title = "Blinding Lights",
+            artist = "The Weeknd",
+            album = "After Hours",
+            albumArtist = "The Weeknd",
+            releaseDate = "2020-03-20",
+            genre = "Pop",
+            trackNumber = "1",
+            coverUrl = "https://example.com/cover.jpg"
+        )
+        val merged = LibraryImporter.mergeAcquireMetadata(target, enrichment)
+        assertEquals("Blinding Lights", merged.title)
+        assertEquals("The Weeknd", merged.artist)
+        assertEquals("After Hours", merged.album)
+        assertEquals("The Weeknd", merged.albumArtist)
+        assertEquals("2020-03-20", merged.date)
+        assertEquals("Pop", merged.genre)
+        assertEquals("1", merged.trackNumber)
+
+        val partial = LibraryImporter.mergeAcquireMetadata(
+            target,
+            enrichment.copy(
+                title = "",
+                artist = "",
+                album = "",
+                albumArtist = "",
+                releaseDate = null,
+                genre = null,
+                trackNumber = null
+            )
+        )
+        assertEquals("Blinding Lights", partial.title)
+        assertEquals("The Weeknd", partial.artist)
+        assertEquals("After Hours", partial.album)
+        assertEquals("The Weeknd", partial.albumArtist)
+        assertEquals("", partial.date)
+        assertEquals("", partial.genre)
+        assertEquals("", partial.trackNumber)
+
+        val targetOnly = LibraryImporter.mergeAcquireMetadata(target, null)
+        assertEquals("Blinding Lights", targetOnly.title)
+        assertEquals("After Hours", targetOnly.album)
+        assertEquals("The Weeknd", targetOnly.albumArtist)
+        assertEquals("", targetOnly.genre)
+    }
+
+    @Test
+    fun upgradesDeezerCoverVariantsToHighResolution() {
+        assertEquals(
+            "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg",
+            LibraryImporter.upgradeCoverUrl("https://cdn-images.dzcdn.net/images/cover/abc/250x250-000000-80-0-0.jpg")
+        )
+        assertEquals(
+            "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg",
+            LibraryImporter.upgradeCoverUrl("https://cdn-images.dzcdn.net/images/cover/abc/500x500-000000-80-0-0.jpg")
+        )
+        assertEquals(
+            "https://example.com/cover.jpg",
+            LibraryImporter.upgradeCoverUrl("https://example.com/cover.jpg")
+        )
+        assertNull(LibraryImporter.upgradeCoverUrl(null))
+        assertNull(LibraryImporter.upgradeCoverUrl("  "))
     }
 }

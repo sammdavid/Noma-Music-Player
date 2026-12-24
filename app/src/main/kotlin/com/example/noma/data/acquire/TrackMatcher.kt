@@ -60,6 +60,8 @@ object TrackMatcher {
 
     private val UPLOADER_SUFFIXES = listOf(" topic", " vevo", " official", " tv", " records", " music")
 
+    private const val TOPIC_SUFFIX = " - topic"
+
     private val FLAG_PATTERNS: List<Pair<MatchFlag, Regex>> = listOf(
         MatchFlag.LIVE to Regex("\\b(live|concert|unplugged|in concert|en vivo|en directo)\\b"),
         MatchFlag.REMIX to Regex("\\b(remix|rmx|bootleg|rework|flip|mashup|mash-up|dj .* mix)\\b"),
@@ -134,16 +136,57 @@ object TrackMatcher {
         return (0.55f * lev + 0.45f * coverage).coerceIn(0f, 1f)
     }
 
+    private fun normalizedUploader(uploader: String): String {
+        var name = normalize(uploader)
+        for (suffix in UPLOADER_SUFFIXES) {
+            if (name.endsWith(suffix)) name = name.removeSuffix(suffix).trim()
+        }
+        return name
+    }
+
+    /** True for YouTube's auto-generated "<Artist> - Topic" label audio channels. */
+    fun isTopicChannel(uploader: String): Boolean {
+        val trimmed = uploader.trim()
+        if (trimmed.length <= TOPIC_SUFFIX.length) return false
+        if (!trimmed.endsWith(TOPIC_SUFFIX, ignoreCase = true)) return false
+        return trimmed.substring(0, trimmed.length - TOPIC_SUFFIX.length).isNotBlank()
+    }
+
+    /** True when the candidate uploader is the artist's own (or Topic) channel. */
+    fun isOfficialArtistChannel(artist: String, uploader: String): Boolean {
+        val refArtist = normalize(artist)
+        if (refArtist.isEmpty()) return false
+        val channel = normalizedUploader(uploader)
+        if (channel.isEmpty()) return false
+        return channel == refArtist || editSimilarity(channel, refArtist) >= 0.9f
+    }
+
+    /** A candidate can be acquired automatically only when it is a strong, un-flagged match. */
+    private fun isAutoAcquireReady(match: CandidateMatch): Boolean =
+        match.confidence == MatchConfidence.HIGH &&
+            match.flags.isEmpty() &&
+            !hasDurationGap(match)
+
+    /**
+     * Picks the single candidate that is safe to acquire without asking the user:
+     * an official "<Artist> - Topic" upload first, then the artist's own channel upload.
+     * Returns null when no verified official source exists, so the UI falls back to manual picking.
+     */
+    fun pickAutoCandidate(target: AcquireTarget, ranked: List<ScoredCandidate>): ScoredCandidate? {
+        ranked.firstOrNull { isTopicChannel(it.candidate.uploader) && isAutoAcquireReady(it.match) }
+            ?.let { return it }
+        return ranked.firstOrNull {
+            isOfficialArtistChannel(target.artist, it.candidate.uploader) && isAutoAcquireReady(it.match)
+        }
+    }
+
     private fun artistScore(target: AcquireTarget, candidate: AudioCandidate): Float {
         val refArtist = normalize(target.artist)
         if (refArtist.isEmpty()) return UNKNOWN_DURATION_SCORE
         val refTokens = refArtist.split(' ').filter { it.isNotEmpty() && it !in TITLE_NOISE }
         if (refTokens.isEmpty()) return UNKNOWN_DURATION_SCORE
 
-        var uploader = normalize(candidate.uploader)
-        for (suffix in UPLOADER_SUFFIXES) {
-            if (uploader.endsWith(suffix)) uploader = uploader.removeSuffix(suffix).trim()
-        }
+        val uploader = normalizedUploader(candidate.uploader)
         val candTitleTokens = tokens(candidate.title)
         val candTokens = uploader.split(' ').filter { it.isNotEmpty() } + candTitleTokens
         val candSet = candTokens.toSet()

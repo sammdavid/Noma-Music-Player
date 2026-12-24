@@ -8,6 +8,7 @@ import com.example.noma.data.acquire.TrackMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -152,5 +153,65 @@ class TrackMatcherTest {
     fun squareAndCurlyBracketsAreStripped() {
         assertEquals("weeknd blinding lights", TrackMatcher.titleCore("The Weeknd - Blinding Lights [Official Video] {4K}").joinToString(" "))
         assertEquals("hello world", TrackMatcher.titleCore("Hello (Live) World [Remix]").joinToString(" "))
+    }
+
+    @Test
+    fun topicChannelDetectionRequiresArtistTopicSuffix() {
+        assertTrue(TrackMatcher.isTopicChannel("Mitski - Topic"))
+        assertTrue(TrackMatcher.isTopicChannel("  The Weeknd - topic "))
+        assertFalse(TrackMatcher.isTopicChannel("Topic"))
+        assertFalse(TrackMatcher.isTopicChannel(" - Topic"))
+        assertFalse(TrackMatcher.isTopicChannel("Topic - Music"))
+        assertFalse(TrackMatcher.isTopicChannel("The Weeknd"))
+        assertFalse(TrackMatcher.isTopicChannel(""))
+    }
+
+    @Test
+    fun officialArtistChannelMatching() {
+        assertTrue(TrackMatcher.isOfficialArtistChannel("The Weeknd", "The Weeknd"))
+        assertTrue(TrackMatcher.isOfficialArtistChannel("The Weeknd", "The Weeknd - Topic"))
+        assertFalse(TrackMatcher.isOfficialArtistChannel("The Weeknd", "7clouds"))
+    }
+
+    @Test
+    fun autoCandidatePrefersTopicUploadEvenWhenRegularUploadScoresHigher() {
+        val results = listOf(
+            cand("official", "The Weeknd - Blinding Lights (After Hours Official Audio)", "The Weeknd", 200),
+            cand("topic", "The Weeknd - Blinding Lights", "The Weeknd - Topic", 200)
+        )
+        val ranked = TrackMatcher.rank(target, results)
+        assertEquals("official", ranked.first().candidate.videoId)
+        val auto = TrackMatcher.pickAutoCandidate(target, ranked)
+        assertEquals("topic", auto?.candidate?.videoId)
+    }
+
+    @Test
+    fun autoCandidateFallsBackToArtistsOwnChannel() {
+        val results = listOf(
+            cand("lyrics", "The Weeknd - Blinding Lights (Lyrics)", "7clouds", 200),
+            cand("live", "The Weeknd - Blinding Lights (Live)", "The Weeknd", 200),
+            cand("officialAudio", "The Weeknd - Blinding Lights (Official Audio)", "The Weeknd", 200)
+        )
+        val ranked = TrackMatcher.rank(target, results)
+        val auto = TrackMatcher.pickAutoCandidate(target, ranked)
+        assertEquals("officialAudio", auto?.candidate?.videoId)
+    }
+
+    @Test
+    fun autoCandidateIsNullWhenOnlyUnofficialSourcesExist() {
+        val results = listOf(
+            cand("lyrics", "The Weeknd - Blinding Lights (Lyrics)", "7clouds", 200),
+            cand("cover", "Blinding Lights (Cover)", "Random Guy", 200)
+        )
+        assertNull(TrackMatcher.pickAutoCandidate(target, TrackMatcher.rank(target, results)))
+    }
+
+    @Test
+    fun flaggedOrDurationMismatchedTopicIsNotAutoPicked() {
+        val live = cand("live", "The Weeknd - Blinding Lights (Live)", "The Weeknd - Topic", 200)
+        assertNull(TrackMatcher.pickAutoCandidate(target, TrackMatcher.rank(target, listOf(live))))
+
+        val long = cand("long", "The Weeknd - Blinding Lights", "The Weeknd - Topic", 320)
+        assertNull(TrackMatcher.pickAutoCandidate(target, TrackMatcher.rank(target, listOf(long))))
     }
 }
