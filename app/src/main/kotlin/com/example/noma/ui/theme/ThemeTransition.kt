@@ -32,6 +32,12 @@ import kotlin.math.roundToInt
  */
 val LocalThemeSwitcher = staticCompositionLocalOf<((NomaThemeMode) -> Unit)?> { null }
 
+/**
+ * Generic crossfade dissolve runner for any theme-affecting mutation (e.g. toggling
+ * Follow System Theme or switching the system dark-mode palette).
+ */
+val LocalThemeTransitionRunner = staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
+
 private const val THEME_DISSOLVE_DURATION_MS = 320
 private val ThemeDissolveEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
@@ -61,51 +67,60 @@ fun ThemeTransitionHost(
     val overlayAlpha = remember { Animatable(0f) }
     var transitionJob by remember { mutableStateOf<Job?>(null) }
 
-    val switchTheme: (NomaThemeMode) -> Unit = remember {
-        { targetMode ->
-            if (targetMode != latestThemeMode) {
-                transitionJob?.cancel()
-                transitionJob = scope.launch {
-                    val snapshot = runCatching {
-                        if (captureLayer.size.width > 0 && captureLayer.size.height > 0) {
-                            captureLayer.toImageBitmap()
-                        } else {
-                            null
-                        }
-                    }.getOrNull()
-
-                    if (snapshot == null) {
-                        overlayBitmap = null
-                        latestApplyThemeMode(targetMode)
-                        return@launch
+    val runWithDissolve: (() -> Unit) -> Unit = remember {
+        { mutation ->
+            transitionJob?.cancel()
+            transitionJob = scope.launch {
+                val snapshot = runCatching {
+                    if (captureLayer.size.width > 0 && captureLayer.size.height > 0) {
+                        captureLayer.toImageBitmap()
+                    } else {
+                        null
                     }
+                }.getOrNull()
 
-                    overlayBitmap = snapshot
-                    overlayAlpha.snapTo(1f)
-                    latestApplyThemeMode(targetMode)
+                if (snapshot == null) {
+                    overlayBitmap = null
+                    mutation()
+                    return@launch
+                }
 
-                    // Allow one frame for the new theme to compose and draw underneath before dissolving.
-                    withFrameNanos { }
+                overlayBitmap = snapshot
+                overlayAlpha.snapTo(1f)
+                mutation()
 
-                    try {
-                        overlayAlpha.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(
-                                durationMillis = THEME_DISSOLVE_DURATION_MS,
-                                easing = ThemeDissolveEasing
-                            )
+                // Allow one frame for the new theme to compose and draw underneath before dissolving.
+                withFrameNanos { }
+
+                try {
+                    overlayAlpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = THEME_DISSOLVE_DURATION_MS,
+                            easing = ThemeDissolveEasing
                         )
-                    } finally {
-                        if (overlayBitmap === snapshot) {
-                            overlayBitmap = null
-                        }
+                    )
+                } finally {
+                    if (overlayBitmap === snapshot) {
+                        overlayBitmap = null
                     }
                 }
             }
         }
     }
 
-    CompositionLocalProvider(LocalThemeSwitcher provides switchTheme) {
+    val switchTheme: (NomaThemeMode) -> Unit = remember {
+        { targetMode ->
+            if (targetMode != latestThemeMode) {
+                runWithDissolve { latestApplyThemeMode(targetMode) }
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalThemeSwitcher provides switchTheme,
+        LocalThemeTransitionRunner provides runWithDissolve
+    ) {
         Box(
             modifier = modifier
                 .fillMaxSize()

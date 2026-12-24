@@ -46,7 +46,10 @@ import com.example.noma.data.resolveAlbumArtistName
 import com.example.noma.data.acquire.AcquisitionManager
 import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.service.MusicService
+import com.example.noma.ui.theme.NomaAppearanceSettings
 import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.NowPlayingScrubberStyle
+import com.example.noma.ui.theme.applyNomaAppearance
 import com.example.noma.ui.theme.applyNomaThemeMode
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
@@ -205,6 +208,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _themeMode = MutableStateFlow(readThemeMode().also { applyNomaThemeMode(it) })
     val themeMode: StateFlow<NomaThemeMode> = _themeMode.asStateFlow()
 
+    private val _appearanceSettings =
+        MutableStateFlow(readAppearanceSettings().also { applyNomaAppearance(it) })
+    val appearanceSettings: StateFlow<NomaAppearanceSettings> = _appearanceSettings.asStateFlow()
+
     private val _hasCompletedOnboarding =
         MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_COMPLETED_V1, false))
     val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
@@ -229,8 +236,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var previewProgressJob: Job? = null
 
     fun setDockExpanded(expanded: Boolean) {
-        if (_isDockExpanded.value != expanded) {
-            _isDockExpanded.value = expanded
+        val target = if (_appearanceSettings.value.dockAutoMerge) expanded else false
+        if (_isDockExpanded.value != target) {
+            _isDockExpanded.value = target
         }
     }
 
@@ -241,6 +249,43 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             prefs.edit().putString(KEY_THEME_MODE_V1, mode.name).apply()
         }
     }
+
+    private fun updateAppearance(transform: (NomaAppearanceSettings) -> NomaAppearanceSettings) {
+        val current = _appearanceSettings.value
+        val updated = transform(current)
+        if (updated == current) return
+        _appearanceSettings.value = updated
+        applyNomaAppearance(updated)
+        if (!updated.dockAutoMerge && _isDockExpanded.value) {
+            _isDockExpanded.value = false
+        }
+        prefs.edit()
+            .putBoolean(KEY_APPEARANCE_FOLLOW_SYSTEM_V1, updated.followSystemTheme)
+            .putString(KEY_APPEARANCE_SYSTEM_DARK_MODE_V1, updated.systemDarkMode.name)
+            .putString(KEY_APPEARANCE_NP_SCRUBBER_V1, updated.nowPlayingScrubberStyle.name)
+            .putBoolean(KEY_APPEARANCE_NP_IMMERSIVE_ENABLED_V1, updated.nowPlayingImmersiveEnabled)
+            .putInt(KEY_APPEARANCE_NP_IMMERSIVE_DELAY_V1, updated.nowPlayingImmersiveDelaySec)
+            .putBoolean(KEY_APPEARANCE_DOCK_AUTO_MERGE_V1, updated.dockAutoMerge)
+            .apply()
+    }
+
+    fun setFollowSystemTheme(enabled: Boolean) = updateAppearance { it.copy(followSystemTheme = enabled) }
+
+    fun setSystemDarkMode(mode: NomaThemeMode) = updateAppearance {
+        it.copy(systemDarkMode = NomaAppearanceSettings.normalizeSystemDarkMode(mode))
+    }
+
+    fun setNowPlayingScrubberStyle(style: NowPlayingScrubberStyle) =
+        updateAppearance { it.copy(nowPlayingScrubberStyle = style) }
+
+    fun setNowPlayingImmersiveEnabled(enabled: Boolean) =
+        updateAppearance { it.copy(nowPlayingImmersiveEnabled = enabled) }
+
+    fun setNowPlayingImmersiveDelaySec(seconds: Int) = updateAppearance {
+        it.copy(nowPlayingImmersiveDelaySec = NomaAppearanceSettings.clampImmersiveDelaySec(seconds))
+    }
+
+    fun setDockAutoMerge(enabled: Boolean) = updateAppearance { it.copy(dockAutoMerge = enabled) }
 
     fun completeOnboarding() {
         if (!_hasCompletedOnboarding.value) {
@@ -361,6 +406,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun readThemeMode(): NomaThemeMode {
         val raw = prefs.getString(KEY_THEME_MODE_V1, null) ?: return NomaThemeMode.LIGHT
         return runCatching { NomaThemeMode.valueOf(raw) }.getOrDefault(NomaThemeMode.LIGHT)
+    }
+
+    private fun readAppearanceSettings(): NomaAppearanceSettings {
+        return NomaAppearanceSettings(
+            followSystemTheme = prefs.getBoolean(KEY_APPEARANCE_FOLLOW_SYSTEM_V1, false),
+            systemDarkMode = NomaAppearanceSettings.parseSystemDarkMode(
+                prefs.getString(KEY_APPEARANCE_SYSTEM_DARK_MODE_V1, null)
+            ),
+            nowPlayingScrubberStyle = NomaAppearanceSettings.parseScrubberStyle(
+                prefs.getString(KEY_APPEARANCE_NP_SCRUBBER_V1, null)
+            ),
+            nowPlayingImmersiveEnabled = prefs.getBoolean(KEY_APPEARANCE_NP_IMMERSIVE_ENABLED_V1, true),
+            nowPlayingImmersiveDelaySec = NomaAppearanceSettings.clampImmersiveDelaySec(
+                prefs.getInt(
+                    KEY_APPEARANCE_NP_IMMERSIVE_DELAY_V1,
+                    NomaAppearanceSettings.DEFAULT_IMMERSIVE_DELAY_SEC
+                )
+            ),
+            dockAutoMerge = prefs.getBoolean(KEY_APPEARANCE_DOCK_AUTO_MERGE_V1, true)
+        )
     }
 
     private fun readProfileImageUri(): Uri? {
@@ -1811,6 +1876,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_USER_PLAYLISTS_V1 = "user_playlists_v1"
         private const val KEY_FAVORITE_SONG_IDS_V1 = "favorite_song_ids_v1"
         private const val KEY_THEME_MODE_V1 = "theme_mode_v1"
+        private const val KEY_APPEARANCE_FOLLOW_SYSTEM_V1 = "appearance_follow_system_v1"
+        private const val KEY_APPEARANCE_SYSTEM_DARK_MODE_V1 = "appearance_system_dark_mode_v1"
+        private const val KEY_APPEARANCE_NP_SCRUBBER_V1 = "appearance_np_scrubber_v1"
+        private const val KEY_APPEARANCE_NP_IMMERSIVE_ENABLED_V1 = "appearance_np_immersive_enabled_v1"
+        private const val KEY_APPEARANCE_NP_IMMERSIVE_DELAY_V1 = "appearance_np_immersive_delay_v1"
+        private const val KEY_APPEARANCE_DOCK_AUTO_MERGE_V1 = "appearance_dock_auto_merge_v1"
         private const val KEY_PROFILE_IMAGE_V1 = "profile_image_v1"
         private const val KEY_USER_NAME_V1 = "user_name_v1"
         private const val KEY_MUSIC_FOLDERS_V1 = "music_folders_v1"

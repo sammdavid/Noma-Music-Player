@@ -90,6 +90,7 @@ import com.example.noma.data.sortedByAlbumTrackOrder
 import com.example.noma.player.PlayerViewModel
 import com.example.noma.player.RecentlyPlayedType
 import com.example.noma.ui.components.AnimatedEqualizerBars
+import com.example.noma.ui.components.MinimalScrubber
 import com.example.noma.ui.components.TrackArtwork
 import com.example.noma.ui.components.WaveformScrubber
 import com.example.noma.ui.components.nomaCardSurface
@@ -111,7 +112,9 @@ import com.example.noma.ui.theme.NomaSurfaceHighest
 import com.example.noma.ui.theme.NomaSurfaceLow
 import com.example.noma.ui.theme.NomaOutlineVariant
 import com.example.noma.ui.theme.NomaThemeMode
+import com.example.noma.ui.theme.NowPlayingScrubberStyle
 import com.example.noma.ui.theme.PlusJakartaSansFamily
+import com.example.noma.ui.theme.currentNomaAppearance
 import com.example.noma.ui.theme.currentNomaThemeMode
 
 private val HorizontalMargin = 20.dp
@@ -724,23 +727,40 @@ private fun HeroPlaybackScrubberSection(
     val remMin = (remainingMs / 1000) / 60
     val remSec = (remainingMs / 1000) % 60
 
-    WaveformScrubber(
-        song = activeSong,
-        progress = progress,
-        isPlaying = isPlaying,
-        barCount = 48,
-        barWidth = 3.dp,
-        containerHeight = 30.dp,
-        minBarHeight = 4.dp,
-        maxBarHeight = 26.dp,
-        playedColor = Color(0xFFF5F5F5),
-        unplayedColor = Color.White.copy(alpha = 0.24f),
-        onScrubbing = { scrubbing, fraction ->
-            isScrubbing = scrubbing
-            scrubFraction = fraction
-        },
-        onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
-    )
+    when (currentNomaAppearance.nowPlayingScrubberStyle) {
+        NowPlayingScrubberStyle.WAVEFORM -> {
+            WaveformScrubber(
+                song = activeSong,
+                progress = progress,
+                isPlaying = isPlaying,
+                barCount = 48,
+                barWidth = 3.dp,
+                containerHeight = 30.dp,
+                minBarHeight = 4.dp,
+                maxBarHeight = 26.dp,
+                playedColor = Color(0xFFF5F5F5),
+                unplayedColor = Color.White.copy(alpha = 0.24f),
+                onScrubbing = { scrubbing, fraction ->
+                    isScrubbing = scrubbing
+                    scrubFraction = fraction
+                },
+                onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
+            )
+        }
+        NowPlayingScrubberStyle.MINIMAL -> {
+            MinimalScrubber(
+                progress = progress,
+                containerHeight = 30.dp,
+                playedColor = Color(0xFFF5F5F5),
+                unplayedColor = Color.White.copy(alpha = 0.24f),
+                onScrubbing = { scrubbing, fraction ->
+                    isScrubbing = scrubbing
+                    scrubFraction = fraction
+                },
+                onSeek = { fraction -> playerViewModel?.seekTo(fraction) }
+            )
+        }
+    }
 
     Row(
         modifier = Modifier
