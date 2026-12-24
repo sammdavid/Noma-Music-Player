@@ -435,7 +435,7 @@ fun ArtistScreen(
                         .padding(horizontal = ArtistHorizontalMargin)
                 ) {
                         Text(
-                            text = if (isOnline) "ARTIST · DEEZER" else "ARTIST",
+                            text = "ARTIST",
                             fontFamily = PlusJakartaSansFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -457,19 +457,9 @@ fun ArtistScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         val statsParts = if (isOnline) {
-                            buildList {
-                                deezerProfile?.let { profile ->
-                                    val fans = DeezerDiscoveryRepository.formatFanCount(profile.fanCount)
-                                    if (fans.isNotEmpty()) add(fans)
-                                    val count = if (ownReleases.isNotEmpty()) ownReleases.size else profile.albumCount
-                                    if (count > 0) add("$count ${if (count == 1) "release" else "releases"}")
-                                }
-                            }
+                            emptyList()
                         } else {
                             buildList {
-                                if (ownReleases.isNotEmpty()) {
-                                    add("${ownReleases.size} ${if (ownReleases.size == 1) "release" else "releases"}")
-                                }
                                 if (featuredAppearances.isNotEmpty()) {
                                     add("${featuredAppearances.size} ${if (featuredAppearances.size == 1) "feature" else "features"}")
                                 }
@@ -729,12 +719,6 @@ fun ArtistScreen(
                             fontWeight = FontWeight.Bold,
                             color = NomaOnSurface
                         )
-                        Text(
-                            text = "30s previews",
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 11.5.sp,
-                            color = NomaOnSurfaceVariant
-                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -794,13 +778,6 @@ fun ArtistScreen(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NomaOnSurface
-                            )
-                            Text(
-                                text = "${ownReleases.size}",
-                                fontFamily = PlusJakartaSansFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NomaOnSurfaceVariant
                             )
                         }
                         if (ownReleases.size > 4) {
